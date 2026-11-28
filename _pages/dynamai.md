@@ -5,7 +5,7 @@ author_profile: true
 redirect_from:
   - /dynamai
 ---
-Dynamai is a fundamental machine learning (funML) research group powered by applied and computational mathematics. We pursue fundamental and forward-looking research at the intersection of applied probability/statistics, applied dynamical systems, scientific computing, and ML.  Our broader vision is to help shape the next generation of ML by advancing its mathematical foundations and principled modeling approaches. 
+Dynamai is a fundamental machine learning (funML) research lab powered by applied and computational mathematics. We pursue fundamental and forward-looking research at the intersection of applied probability/statistics, applied dynamical systems, scientific computing, and ML.  Our broader vision is to help shape the next generation of ML by advancing its mathematical foundations and principled modeling approaches. 
 
 Our research spans generative modeling, sequence modeling, scientific ML, trustworthy ML, and beyond. Explore our latest research products [here](https://shoelim.github.io/projects/). 
 <br>
