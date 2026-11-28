@@ -1,0 +1,172 @@
+# Projects shown on /projects/ (newest first; grouped by `year` on the page).
+#
+# Fields
+#   title        (required)
+#   url          main link for the title (usually the paper)
+#   authors      shown as written; "Soon Hoe Lim" is bolded automatically
+#   year         used for the year headings
+#   venue        optional, e.g. "ICLR 2025 (Spotlight)" or "Preprint"
+#   description  one or two sentences (Markdown allowed)
+#   tags         any of the names listed under `filters` below
+#   links        optional extra buttons, each with `label` and `url`
+#
+# `filters` sets which tag buttons appear at the top of the page, and in what order.
+
+filters:
+  - Flow Matching
+  - Sampling
+  - Forecasting
+  - Sequence Models
+  - Scientific ML
+  - Optimal Transport
+  - Theory
+
+items:
+  - title: "Coarse-Graining Optimal Transport for Rollout-Free Post-Training of Flow Matching"
+    url: https://arxiv.org/abs/2610.41269
+    authors: "Soon Hoe Lim, Aditi Gupta, Michael W. Mahoney, N. Benjamin Erichson"
+    year: 2026
+    venue: Preprint
+    description: >-
+      ReCouple post-trains flow matching models without rollouts by pairing source and target
+      samples through coarse-grained optimal transport couplings, with finer-resolution and
+      spatially regularized variants (ReCouple+ and ReCouple++).
+    tags: [Flow Matching, Optimal Transport]
+    links:
+      - label: arXiv
+        url: https://arxiv.org/abs/2610.41269
+
+  - title: "AREX: Affine-Residual Exponential Integrator for Few-Step Sampling in Flow Matching"
+    url: https://arxiv.org/abs/2610.03483
+    authors: "Shizheng Lin, Soon Hoe Lim, N. Benjamin Erichson"
+    year: 2026
+    venue: Preprint
+    description: >-
+      A training-free sampler for pretrained flow matching models: the affine part of the dynamics
+      is integrated exactly, so only a small neural residual needs numerical integration.
+    tags: [Flow Matching, Sampling]
+    links:
+      - label: arXiv
+        url: https://arxiv.org/abs/2610.03483
+
+  - title: "Variational Streaming Flow: Probabilistic Forecasting in Physical Time"
+    url: https://arxiv.org/abs/2610.00976
+    authors: "Hans Hao-Hsun Hsu, Minseon Gwak, Soon Hoe Lim, Pan Li, N. Benjamin Erichson"
+    year: 2026
+    venue: Preprint
+    description: >-
+      Extends Streaming Flow from single deterministic forecasts to probabilistic ones by learning
+      a dynamics-conditioned latent distribution, while keeping its efficiency.
+    tags: [Flow Matching, Forecasting]
+    links:
+      - label: arXiv
+        url: https://arxiv.org/abs/2610.00976
+
+  - title: "Sharpen Your Flow: Sharpness-Aware Sampling for Flow Matching"
+    url: https://arxiv.org/abs/2605.11547
+    authors: "Aditi Gupta, Soon Hoe Lim, Annan Yu, N. Benjamin Erichson"
+    year: 2026
+    venue: Preprint
+    description: >-
+      SharpEuler turns an offline estimate of where the velocity field changes fastest into a
+      timestep schedule, improving sample quality at the same number of Euler steps.
+    tags: [Flow Matching, Sampling]
+    links:
+      - label: arXiv
+        url: https://arxiv.org/abs/2605.11547
+
+  - title: "Is Flow Matching Just Trajectory Replay for Sequential Data?"
+    url: https://arxiv.org/abs/2602.08318
+    authors: "Soon Hoe Lim, Shizheng Lin, Michael W. Mahoney, N. Benjamin Erichson"
+    year: 2026
+    venue: Preprint
+    description: >-
+      Derives the optimal velocity field that empirical flow matching learns on sequential data,
+      and introduces FreeFM, a closed-form, training-free probabilistic forecaster.
+    tags: [Flow Matching, Forecasting, Theory]
+    links:
+      - label: arXiv
+        url: https://arxiv.org/abs/2602.08318
+      - label: FreeFM tutorial
+        url: /freeFMblog/
+
+  - title: "A Kinetic Energy Perspective of Flow Matching"
+    url: https://arxiv.org/abs/2602.07928
+    authors: "Ziyun Li, Huancheng Hu, Soon Hoe Lim, Xuyu Li, Fei Gao, Enmao Diao, Zezhen Ding, Michalis Vazirgiannis, Henrik Bostrom"
+    year: 2026
+    venue: ICML 2026 (Spotlight)
+    description: >-
+      Introduces Kinetic Path Energy, a per-sample measure of effort along a generation
+      trajectory, links it to semantic fidelity and memorization, and proposes Kinetic
+      Trajectory Shaping for inference.
+    tags: [Flow Matching, Theory]
+    links:
+      - label: arXiv
+        url: https://arxiv.org/abs/2602.07928
+
+  - title: "On The Hidden Biases of Flow Matching Samplers"
+    url: https://arxiv.org/abs/2512.16768
+    authors: "Soon Hoe Lim"
+    year: 2025
+    venue: Preprint
+    description: >-
+      Studies flow matching through finite-sample estimation and identifies the biases this
+      introduces, from non-gradient vector fields to base-distribution-dependent energy tails.
+    tags: [Flow Matching, Theory]
+    links:
+      - label: arXiv
+        url: https://arxiv.org/abs/2512.16768
+
+  - title: "Elucidating the Design Choice of Probability Paths in Flow Matching for Forecasting"
+    url: https://arxiv.org/abs/2410.03229
+    authors: "Soon Hoe Lim, Yijin Wang, Annan Yu, Emma Hart, Michael W. Mahoney, Xiaoye S. Li, N. Benjamin Erichson"
+    year: 2025
+    venue: TMLR 2025
+    description: >-
+      Shows that the choice of probability path strongly affects flow matching forecasts of
+      spatiotemporal data, and proposes a path that trains faster and needs few sampling steps.
+    tags: [Flow Matching, Forecasting, Scientific ML]
+    links:
+      - label: arXiv
+        url: https://arxiv.org/abs/2410.03229
+
+  - title: "FLEX: A Backbone for Diffusion-Based Modeling of Spatio-temporal Physical Systems"
+    url: https://arxiv.org/abs/2505.17351
+    authors: "N. Benjamin Erichson, Vinicius Mikuni, Dongwei Lyu, Yang Gao, Omri Azencot, Soon Hoe Lim, Michael W. Mahoney"
+    year: 2025
+    venue: Preprint
+    description: >-
+      A diffusion backbone for physical simulations that works on residuals and pairs a latent
+      Transformer with a U-Net, for turbulence super-resolution and forecasting in few steps.
+    tags: [Scientific ML, Forecasting]
+    links:
+      - label: arXiv
+        url: https://arxiv.org/abs/2505.17351
+
+  - title: "Tuning Frequency Bias of State Space Models"
+    url: https://openreview.net/forum?id=wkHcXDv7cv
+    authors: "Annan Yu, Dongwei Lyu, Soon Hoe Lim, Michael W. Mahoney, N. Benjamin Erichson"
+    year: 2025
+    venue: ICLR 2025 (Spotlight)
+    description: >-
+      Shows that state space models are biased toward low frequencies from initialization, and
+      gives two ways to tune that bias, improving results on long-range sequence tasks.
+    tags: [Sequence Models, Theory]
+    links:
+      - label: OpenReview
+        url: https://openreview.net/forum?id=wkHcXDv7cv
+      - label: arXiv
+        url: https://arxiv.org/abs/2410.02035
+
+  - title: "Gated Recurrent Neural Networks with Weighted Time-Delay Feedback"
+    url: https://arxiv.org/abs/2212.00228
+    authors: "N. Benjamin Erichson, Soon Hoe Lim, Michael W. Mahoney"
+    year: 2025
+    venue: AISTATS 2025
+    description: >-
+      τ-GRU adds weighted time-delay feedback to a gated recurrent unit, derived from a
+      delay differential equation, to better capture long-range dependencies.
+    tags: [Sequence Models]
+    links:
+      - label: arXiv
+        url: https://arxiv.org/abs/2212.00228

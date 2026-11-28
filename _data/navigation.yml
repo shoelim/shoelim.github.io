@@ -1,0 +1,24 @@
+# main links links
+main:
+  - title: "News"
+    url: /news/
+
+  - title: "Team"
+    url: /dynamai/
+
+  - title: "Research"
+    url: /portfolio/
+
+  - title: "Projects"
+    url: /projects/
+
+  - title: "Publications"
+    url: /publications/
+
+  - title: "Teaching"
+    url: /teaching/    
+
+  - title: "Services"
+    url: /services/    
+  
+    
