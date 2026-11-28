@@ -1,0 +1,265 @@
+/* ==========================================================================
+   DISPLAY SWITCH (Bright / Dark)
+   The switch sits at the right of the masthead. Dark mode is applied by
+   setting data-theme="dark" on <html> (see assets/js/display.js).
+   ========================================================================== */
+
+$dk-bg            : #1b1d20;
+$dk-surface       : #25282c;
+$dk-surface-2     : #30343a;
+$dk-text          : #d5d8db;
+$dk-muted         : #9ba2a8;
+$dk-border        : #3b4046;
+$dk-nav           : #b4bac0;
+$dk-link          : #6ec6e2;
+$dk-link-hover    : #a8dcee;
+
+/* Masthead layout: nav takes the free width, switch hugs the right edge */
+
+.masthead__menu {
+  display: -webkit-box;
+  display: -ms-flexbox;
+  display: flex;
+  -webkit-box-align: center;
+      -ms-flex-align: center;
+          align-items: center;
+
+  .greedy-nav {
+    -webkit-box-flex: 1;
+        -ms-flex: 1 1 auto;
+            flex: 1 1 auto;
+  }
+}
+
+.display-toggle {
+  display: -webkit-inline-box;
+  display: -ms-inline-flexbox;
+  display: inline-flex;
+  -ms-flex-negative: 0;
+      flex-shrink: 0;
+  margin-left: 1rem;
+  padding: 2px;
+  border: 1px solid $border-color;
+  border-radius: 2em;
+  font-family: $sans-serif-narrow;
+}
+
+.display-toggle__btn {
+  display: -webkit-inline-box;
+  display: -ms-inline-flexbox;
+  display: inline-flex;
+  -webkit-box-align: center;
+      -ms-flex-align: center;
+          align-items: center;
+  margin: 0;
+  padding: 0.35em 0.6em;
+  border: 0;
+  border-radius: 2em;
+  background: transparent;
+  color: $masthead-link-color;
+  font-family: inherit;
+  font-size: $type-size-6;
+  line-height: 1.2;
+  cursor: pointer;
+  -webkit-transition: $global-transition;
+  transition: $global-transition;
+
+  &:hover {
+    color: $masthead-link-color-hover;
+  }
+
+  &:focus {
+    outline: none;
+  }
+
+  &:focus-visible {
+    outline: 2px solid $link-color;
+    outline-offset: 1px;
+  }
+
+  &[aria-pressed="true"] {
+    background: $primary-color;
+    color: #fff;
+    cursor: default;
+  }
+}
+
+/* --------------------------------------------------------------------------
+   Dark display (screen only; printing always uses the bright styles)
+   -------------------------------------------------------------------------- */
+
+@media screen {
+  /* Plain links only: :where() keeps this at the specificity of a bare `a`,
+     so theme rules like `.author__urls a { color: inherit }` still win. */
+  :where(html[data-theme="dark"]) a {
+    color: $dk-link;
+  }
+
+  :where(html[data-theme="dark"]) a:hover {
+    color: $dk-link-hover;
+  }
+
+  html[data-theme="dark"] {
+    background: $dk-bg;
+    color-scheme: dark;
+
+    body {
+      background: $dk-bg;
+      color: $dk-text;
+    }
+
+    /* dark, near-black icons (email, GitHub) need a light colour on dark */
+    .social-icons .fa,
+    .social-icons .fa-github,
+    .social-icons .fa-github-alt,
+    .social-icons .fa-github-square {
+      color: $dk-text;
+    }
+
+    /* ...but keep the brand-coloured icons as they are in Bright */
+    .social-icons .fa-twitter,
+    .social-icons .fa-twitter-square {
+      color: $twitter-color;
+    }
+
+    .social-icons .fa-linkedin,
+    .social-icons .fa-linkedin-square {
+      color: mix(#fff, $linkedin-color, 15%);
+    }
+
+    .social-icons .fa-facebook,
+    .social-icons .fa-facebook-square {
+      color: mix(#fff, $facebook-color, 30%);
+    }
+
+    .social-icons .fa-youtube,
+    .social-icons .fa-youtube-square {
+      color: mix(#fff, $youtube-color, 20%);
+    }
+
+    /* masthead + navigation */
+    .masthead {
+      border-bottom-color: $dk-border;
+    }
+
+    .greedy-nav {
+      background: $dk-bg;
+
+      a {
+        color: $dk-nav;
+
+        &:hover {
+          color: #fff;
+        }
+      }
+
+      .hidden-links {
+        border-color: $dk-border;
+        background: $dk-surface;
+
+        a:hover {
+          color: #fff;
+          background: $dk-surface-2;
+        }
+
+        &:before {
+          border-color: $dk-border transparent;
+        }
+
+        &:after {
+          border-color: $dk-surface transparent;
+        }
+      }
+    }
+
+    .display-toggle {
+      border-color: $dk-border;
+    }
+
+    .display-toggle__btn {
+      color: $dk-nav;
+
+      &:hover {
+        color: #fff;
+      }
+
+      &[aria-pressed="true"] {
+        background: $dk-surface-2;
+        color: #fff;
+      }
+    }
+
+    /* sidebar */
+    .author__avatar img {
+      border-color: $dk-border;
+    }
+
+    .author__urls {
+      border-color: $dk-border;
+      background: $dk-surface;
+
+      &:before {
+        border-color: $dk-border transparent;
+      }
+
+      &:after {
+        border-color: $dk-surface transparent;
+      }
+
+      @include breakpoint($large) {
+        background: transparent;
+      }
+    }
+
+    .btn--inverse {
+      border-color: $dk-border;
+      background-color: $dk-surface;
+      color: $dk-text !important;
+    }
+
+    /* content */
+    hr,
+    .page__content h2,
+    .page__meta,
+    .page__related {
+      border-color: $dk-border;
+    }
+
+    figcaption {
+      color: $dk-muted;
+    }
+
+    p > code,
+    a > code,
+    li > code,
+    figcaption > code,
+    td > code {
+      border-color: $dk-border;
+      background: $dk-surface;
+      box-shadow: none;
+    }
+
+    pre,
+    .highlight {
+      background-color: $dk-surface;
+    }
+
+    table,
+    th,
+    td {
+      border-color: $dk-border;
+    }
+
+    thead {
+      background-color: $dk-surface;
+      border-bottom-color: $dk-border;
+    }
+
+    /* footer */
+    .page__footer {
+      border-top-color: $dk-border;
+      background-color: $dk-surface;
+      color: $dk-muted;
+    }
+  }
+}

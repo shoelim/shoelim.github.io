@@ -1,0 +1,39 @@
+---
+title: "Projects"
+permalink: /projects/
+author_profile: true
+---
+
+{% include base_path %}
+{% assign projects = site.data.projects %}
+
+<p class="projects__intro">Recent projects from our group, <a href="{{ base_path }}/dynamai/">Dynamai</a>. For a complete list of papers, see <a href="https://arxiv.org/a/lim_s_1.html">arXiv</a> or <a href="{{ site.author.googlescholar }}">Google Scholar</a>.</p>
+
+<div class="projects-filter" role="group" aria-label="Filter projects by topic">
+  <span class="projects-filter__label">Filter</span>
+  <button type="button" class="projects-filter__btn" data-filter="all" aria-pressed="true">All</button>
+  {% for f in projects.filters %}<button type="button" class="projects-filter__btn" data-filter="{{ f | slugify }}" aria-pressed="false">{{ f }}</button>
+  {% endfor %}
+</div>
+
+{% assign years = projects.items | map: "year" | uniq | sort | reverse %}
+{% for y in years %}
+<section class="projects-year">
+  <h2 class="projects-year__title">{{ y }}</h2>
+  {% for p in projects.items %}{% if p.year == y %}
+  <article class="project" data-tags="{% for t in p.tags %}{{ t | slugify }} {% endfor %}">
+    <h3 class="project__title"><a href="{{ p.url }}">{{ p.title }}</a></h3>
+    <p class="project__authors">{{ p.authors | replace: "Soon Hoe Lim", "<strong>Soon Hoe Lim</strong>" }}{% if p.venue %} <span class="project__venue">&middot; {{ p.venue }}</span>{% endif %}</p>
+    <div class="project__desc">{{ p.description | markdownify }}</div>
+    <div class="project__meta">
+      {% for t in p.tags %}<span class="project__tag">{{ t }}</span>{% endfor %}
+      {% for l in p.links %}<a class="project__link" href="{% if l.url contains '://' %}{{ l.url }}{% else %}{{ base_path }}{{ l.url }}{% endif %}">{{ l.label }}</a>{% endfor %}
+    </div>
+  </article>
+  {% endif %}{% endfor %}
+</section>
+{% endfor %}
+
+<p class="projects-empty is-hidden">No projects with this tag yet.</p>
+
+<script src="{{ base_path }}/assets/js/projects.js" defer></script>

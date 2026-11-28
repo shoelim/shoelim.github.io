@@ -1,0 +1,224 @@
+/* ==========================================================================
+   PROJECTS PAGE (/projects/)
+   Layout: tag filter bar, year headings, and one block per project
+   (title, authors + venue, short description, tags and link buttons).
+   ========================================================================== */
+
+.projects__intro {
+  color: mix(#fff, $text-color, 25%);
+  font-size: $type-size-5;
+  font-style: italic;
+}
+
+.projects-filter {
+  display: -webkit-box;
+  display: -ms-flexbox;
+  display: flex;
+  -ms-flex-wrap: wrap;
+      flex-wrap: wrap;
+  -webkit-box-align: center;
+      -ms-flex-align: center;
+          align-items: center;
+  margin: 1.5em 0 0.5em;
+  font-family: $sans-serif-narrow;
+}
+
+.projects-filter__label {
+  margin-right: 0.75em;
+  color: $gray;
+  font-size: $type-size-6;
+  font-weight: bold;
+  letter-spacing: 0.05em;
+  text-transform: uppercase;
+}
+
+.projects-filter__btn {
+  margin: 0 0.4em 0.5em 0;
+  padding: 0.3em 0.85em;
+  border: 1px solid $border-color;
+  border-radius: 2em;
+  background: transparent;
+  color: $gray;
+  font-family: inherit;
+  font-size: $type-size-6;
+  line-height: 1.4;
+  cursor: pointer;
+  -webkit-transition: $global-transition;
+  transition: $global-transition;
+
+  &:hover {
+    border-color: $gray;
+    color: $dark-gray;
+  }
+
+  &:focus {
+    outline: none;
+  }
+
+  &:focus-visible {
+    outline: 2px solid $link-color;
+    outline-offset: 1px;
+  }
+
+  &[aria-pressed="true"] {
+    border-color: $primary-color;
+    background: $primary-color;
+    color: #fff;
+  }
+}
+
+.page__content .projects-year__title {
+  margin-top: 1.5em;
+}
+
+.project {
+  padding: 1.1em 0;
+  border-bottom: 1px solid $border-color;
+
+  &:last-child {
+    border-bottom: 0;
+  }
+}
+
+.page__content .project__title {
+  margin: 0 0 0.35em;
+  font-size: $type-size-4;
+  line-height: 1.3;
+
+  a {
+    color: $text-color;
+    text-decoration: none;
+
+    &:hover {
+      color: $link-color;
+      text-decoration: underline;
+    }
+  }
+}
+
+.page__content .project__authors {
+  margin: 0 0 0.6em;
+  color: $gray;
+  font-size: $type-size-6;
+
+  strong {
+    color: $dark-gray;
+  }
+}
+
+.project__venue {
+  font-style: italic;
+}
+
+.page__content .project__desc p {
+  margin: 0 0 0.7em;
+}
+
+.project__meta {
+  display: -webkit-box;
+  display: -ms-flexbox;
+  display: flex;
+  -ms-flex-wrap: wrap;
+      flex-wrap: wrap;
+  -webkit-box-align: center;
+      -ms-flex-align: center;
+          align-items: center;
+  font-family: $sans-serif-narrow;
+}
+
+.project__tag {
+  margin: 0 0.4em 0.4em 0;
+  padding: 0.15em 0.65em;
+  border-radius: 2em;
+  background: $lighter-gray;
+  color: $dark-gray;
+  font-size: $type-size-7;
+}
+
+.page__content .project__link {
+  margin: 0 0.4em 0.4em 0;
+  padding: 0.1em 0.75em;
+  border: 1px solid $link-color;
+  border-radius: 2em;
+  color: $link-color;
+  font-size: $type-size-7;
+  text-decoration: none;
+  -webkit-transition: $global-transition;
+  transition: $global-transition;
+
+  &:hover {
+    background: $link-color;
+    color: #fff;
+  }
+}
+
+.project__tag:last-of-type {
+  /* a slightly wider gap between the last tag and the link buttons */
+  margin-right: 0.8em;
+}
+
+.is-hidden {
+  display: none !important;
+}
+
+/* Dark display */
+@media screen {
+  html[data-theme="dark"] {
+    .projects__intro,
+    .projects-filter__label,
+    .page__content .project__authors {
+      color: $dk-muted;
+    }
+
+    .page__content .project__authors strong {
+      color: $dk-text;
+    }
+
+    .projects-filter__btn {
+      border-color: $dk-border;
+      color: $dk-nav;
+
+      &:hover {
+        border-color: $dk-muted;
+        color: #fff;
+      }
+
+      &[aria-pressed="true"] {
+        border-color: $dk-muted;
+        background: $dk-surface-2;
+        color: #fff;
+      }
+    }
+
+    .project {
+      border-bottom-color: $dk-border;
+
+      &:last-child {
+        border-bottom: 0;
+      }
+    }
+
+    .page__content .project__title a {
+      color: $dk-text;
+
+      &:hover {
+        color: $dk-link;
+      }
+    }
+
+    .project__tag {
+      background: $dk-surface-2;
+      color: $dk-text;
+    }
+
+    .page__content .project__link {
+      border-color: $dk-link;
+      color: $dk-link;
+
+      &:hover {
+        background: $dk-link;
+        color: $dk-bg;
+      }
+    }
+  }
+}

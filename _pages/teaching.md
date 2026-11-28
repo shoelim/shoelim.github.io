@@ -1,0 +1,24 @@
+---
+title: "Teaching"
+permalink: /teaching/
+author_profile: true
+---
+
+## Master’s Courses at KTH Royal Institute of Technology, Department of Mathematics
+- SF290X – Degree Project in Mathematical Statistics. Autumn 2024, Spring 2025, Spring 2026, Autumn 2026
+- SF2935 – Modern Methods of Statistical Learning. Autumn 2025
+<br>
+
+## Undergraduate Courses at the University of Arizona, Department of Mathematics
+- MATH 254 – Introduction to Ordinary Differential Equations. Spring 2017
+- MATH 485 – Mathematical Modeling. Spring 2015, Spring 2017
+- MATH 113 – Elementary Calculus. Summer 2016
+- MATH 112 – College Algebra: Concepts and Applications. Fall 2013, Spring 2014, Fall 2014, Spring 2015
+<br>
+
+## Personal Notes
+- <a href="https://drive.google.com/file/d/18yY4grANAhEvpnpxC45zIIPjVeWYqpiK/view?usp=sharing">A Reading List for Modern Applied Mathematicians</a>
+- [Some Topics on Analysis, Dynamics, Computation](https://shoelim.github.io/volume1) 
+- [Some Topics on Probability, Statistics, Learning](https://shoelim.github.io/volume2)
+- [Miscellaneous Notes](https://shoelim.github.io/notes) 
+
