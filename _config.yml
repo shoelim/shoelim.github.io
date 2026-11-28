@@ -1,0 +1,159 @@
+# Site configuration.
+# This file is *NOT* reloaded automatically when you use `jekyll serve`.
+# If you change it, restart the server process.
+
+# Site Settings
+locale                   : "en-US"
+title                    : "Home"
+title_separator          : "-"
+name                     : &name "Soon Hoe Lim"
+description              : &description ""
+url                      : https://shoelim.github.io
+baseurl                  : ""
+repository               : "shoelim/shoelim.github.io"
+breadcrumbs              : false
+words_per_minute         : 160
+read_more                : "disabled" # if enabled, adds "Read more" links to excerpts
+
+
+# Social Sharing
+twitter:
+  username               : &twitter
+facebook:
+  username               :
+  app_id                 :
+  publisher              :
+og_image                 :  # Open Graph/Twitter default site image
+# Social profiles for structured data (https://developers.google.com/structured-data/customize/social-profiles)
+social:
+  type                   : # Person or Organization (defaults to Person)
+  name                   : # If the user or organization name differs from the site's name
+  links: # An array of links to social media profiles
+
+
+# Analytics
+analytics:
+  provider               : false # "google", "google-universal", "custom" (set tracking_id below)
+  google:
+    tracking_id          :
+
+
+# Site Author (shown in the sidebar)
+author:
+  name             : "<h2>Soon Hoe Lim</h2>"
+  avatar           : "circle-cropped.png" # in /images/
+  bio              : "Applied Mathematician"
+  location         : "Stockholm, Sweden"
+  googlescholar    : "https://scholar.google.com/citations?user=ufTqvyoAAAAJ&hl=en&authuser=2"
+  email            : "shlim@kth.se"
+  researchgate     : "https://www.researchgate.net/profile/Soon_Hoe_Lim"
+  github           : "shoelim"
+  linkedin         : "soon-hoe-lim-368032a2"
+  twitter          : "Shoelim8"
+
+
+# Reading Files
+include:
+  - _pages
+exclude:
+  - .sass-cache
+  - .jekyll-cache
+  - Gemfile
+  - Gemfile.lock
+  - LICENSE
+  - node_modules
+  - vendor
+keep_files:
+  - .git
+  - .svn
+encoding: "utf-8"
+markdown_ext: "markdown,mkdown,mkdn,mkd,md"
+
+
+# Conversion
+markdown: kramdown
+highlighter: rouge
+lsi: false
+excerpt_separator: "\n\n"
+incremental: false
+
+
+# Markdown Processing
+kramdown:
+  input: GFM
+  hard_wrap: false
+  auto_ids: true
+  footnote_nr: 1
+  entity_output: as_char
+  toc_levels: 1..6
+  smart_quotes: lsquo,rsquo,ldquo,rdquo
+  enable_coderay: false
+
+
+# Collections
+collections:
+  portfolio:
+    output: true
+    permalink: /:collection/:path/
+
+
+# Defaults
+defaults:
+  # _pages
+  - scope:
+      path: ""
+      type: pages
+    values:
+      layout: single
+      author_profile: true
+  # _portfolio
+  - scope:
+      path: ""
+      type: portfolio
+    values:
+      layout: single
+      author_profile: true
+      share: true
+
+
+# Sass/SCSS
+sass:
+  sass_dir: _sass
+  style: compressed
+
+
+# Outputting
+permalink: /:categories/:title/
+timezone: Europe/Stockholm
+
+
+# Plugins
+gems:
+  - jekyll-paginate
+  - jekyll-sitemap
+  - jekyll-gist
+  - jekyll-feed
+  - jekyll-redirect-from
+# mimic GitHub Pages with --safe
+whitelist:
+  - jekyll-paginate
+  - jekyll-sitemap
+  - jekyll-gist
+  - jekyll-feed
+  - jemoji
+
+
+# Archives (used by the tag/category links in page footers)
+category_archive:
+  type: liquid
+  path: /categories/
+tag_archive:
+  type: liquid
+  path: /tags/
+
+
+# HTML Compression - http://jch.penibelst.de/
+compress_html:
+  clippings: all
+  ignore:
+    envs: development
