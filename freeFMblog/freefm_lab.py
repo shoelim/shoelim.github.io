@@ -7,6 +7,7 @@ Quick start
 -----------
     res = forecast_from_files("train.txt", "test.txt", dims=[0, 2])   # rows = time stamps, columns = dimensions
     show_forecast(res, dims=[1])                # re-plot other columns without recomputing
+    animate_forecast(res, dims=[0, 2])          # the forecast unfolding step by step against test.txt
     res = freefm_forecast(train, test)          # or pass arrays: train (T,) or (T, d); test: the values that follow
     explain_step(res["model"])                  # which stored transitions drove the next step, and how
     sweep_bandwidths(train)                     # memorization <-> generalization across (sigma_min, sigma)
@@ -226,6 +227,84 @@ def freefm_forecast(train, test=None, horizon=None, lags=1, lag_step=1, val_frac
     return res
 
 
+def animate_forecast(res, dims=None, save=None, seconds=6.0, max_frames=100, show=True):
+    """Animate a finished forecast: the mean and its 10–90% band unfold step by step against the ground truth.
+
+    In a notebook (Colab, Jupyter) the animation is shown inline with play controls. save="forecast.gif" also
+    writes a GIF (or .mp4 if ffmpeg is installed). Returns the matplotlib FuncAnimation."""
+    from matplotlib.animation import FuncAnimation
+    y = np.asarray(res["train"], float).reshape(len(res["train"]), -1)
+    test, H = res["test"], len(res["mean"])
+    dims = _pick_dims(y.shape[1], dims)
+    ctx = min(len(y), res.get("context") or 2 * H)
+    t_tr, t_fc = np.arange(len(y) - ctx, len(y)), np.arange(len(y), len(y) + H)
+    lo, hi = np.quantile(res["samples"], [0.1, 0.9], axis=1)
+    fig, axes = plt.subplots(len(dims), 1, figsize=(10, 2.5 * len(dims) + 0.4), sharex=True, squeeze=False, dpi=80)
+    axes = axes[:, 0]
+    arts = []
+    for a, k in zip(axes, dims):
+        a.plot(t_tr, y[-ctx:, k], color=COLORS["train"], lw=1.2, label="train")
+        a.axvline(len(y) - 0.5, color=COLORS["train"], ls=":", lw=1)
+        vals = [y[-ctx:, k], lo[:, k], hi[:, k]] + ([test[:, k]] if test is not None else [])
+        vmin, vmax = min(v.min() for v in vals), max(v.max() for v in vals)
+        pad = 0.08 * (vmax - vmin + 1e-12)
+        a.set_xlim(t_tr[0], t_fc[-1]); a.set_ylim(vmin - pad, vmax + pad)
+        a.set_ylabel("y" if y.shape[1] == 1 else f"column {k}")
+        truth = a.plot([], [], color=COLORS["truth"], lw=1.4, label="test (ground truth)")[0] if test is not None else None
+        mean = a.plot([], [], "--", color=COLORS["mean"], lw=1.6, label="FreeFM mean")[0]
+        dot = a.plot([], [], "o", color=COLORS["mean"], ms=4)[0]
+        arts.append(dict(ax=a, k=k, truth=truth, mean=mean, dot=dot, band=None))
+    title = f"FreeFM forecast (σ_min={res['sigma_min']}, σ={res['sigma']}"
+    if "mse" in res:
+        title += f"; MSE={res['mse']:.3g}, CRPS={res['crps']:.3g}" + (" over all columns" if len(dims) < y.shape[1] else "")
+    axes[0].set_title(title + ")")
+    from matplotlib.patches import Patch
+    handles, labels = axes[0].get_legend_handles_labels()
+    axes[0].legend(handles + [Patch(color=COLORS["band"], alpha=0.25)], labels + ["10–90% band"], loc="upper left",
+                   fontsize=8, ncol=4)
+    axes[-1].set_xlabel("time step")
+    plt.tight_layout()
+    frames = np.unique(np.linspace(1, H, min(H, max_frames)).round().astype(int))
+    x0, ylast = len(y) - 1, y[-1]
+
+    def update(f):
+        xs = np.concatenate([[x0], t_fc[:f]])
+        out = []
+        for A in arts:
+            k = A["k"]
+            if A["band"] is not None:
+                A["band"].remove()
+            A["band"] = A["ax"].fill_between(xs, np.concatenate([[ylast[k]], lo[:f, k]]),
+                                             np.concatenate([[ylast[k]], hi[:f, k]]), color=COLORS["band"], alpha=0.25, lw=0)
+            if A["truth"] is not None:
+                A["truth"].set_data(xs, np.concatenate([[ylast[k]], test[:f, k]]))
+            A["mean"].set_data(xs, np.concatenate([[ylast[k]], res["mean"][:f, k]]))
+            A["dot"].set_data([t_fc[f - 1]], [res["mean"][f - 1, k]])
+            out += [A["band"], A["mean"], A["dot"]] + ([A["truth"]] if A["truth"] is not None else [])
+        return out
+
+    anim = FuncAnimation(fig, update, frames=frames, interval=1000 * seconds / len(frames), blit=False, repeat=False)
+    if save:
+        if save.endswith(".gif"):
+            from matplotlib.animation import PillowWriter
+            anim.save(save, writer=PillowWriter(fps=max(1, int(round(len(frames) / seconds)))), dpi=80)
+        else:
+            anim.save(save, fps=max(1, int(round(len(frames) / seconds))), dpi=80)
+    if show:
+        try:
+            from IPython import get_ipython
+            from IPython.display import HTML, display
+            if get_ipython() is not None:
+                plt.rcParams["animation.embed_limit"] = max(plt.rcParams["animation.embed_limit"], 60)
+                display(HTML(anim.to_jshtml(default_mode="once")))
+                plt.close(fig)
+                return anim
+        except ImportError:
+            pass
+        plt.show()
+    return anim
+
+
 def show_forecast(res, dims=None, save=None):
     """Re-plot a finished forecast for other columns without recomputing, e.g. show_forecast(res, dims=[1, 2])."""
     plot_forecast(res["train"], res, res["test"], res["context"], save=save, dims=dims)
@@ -259,14 +338,17 @@ def load_series(path):
 
 
 def forecast_from_files(train_path="train.txt", test_path="test.txt", horizon=None, out_prefix="forecast",
-                        dims=None, **kwargs):
+                        dims=None, animate=False, **kwargs):
     """Load train.txt (and test.txt if it exists), forecast, plot, and save the results.
 
     test.txt must continue right after the last row of train.txt, with the same columns. Without a test file,
     pass horizon=<number of steps>. dims picks the columns to plot (0 = first column; default: all, up to 4);
-    every column is forecast and saved either way. Extra keyword arguments go to freefm_forecast (e.g. lags=3, lag_step=8).
+    every column is forecast and saved either way. animate=True shows the forecast unfolding step by step and
+    saves <out_prefix>.gif instead of the still image. Extra keyword arguments go to freefm_forecast (e.g. lags=3, lag_step=5).
     Writes <out_prefix>.png, <out_prefix>_mean.txt, <out_prefix>_q10.txt and <out_prefix>_q90.txt."""
     import os
+    if not os.path.exists(train_path):
+        raise ValueError(f"{train_path} not found. Upload your training data and name it {train_path}.")
     train = load_series(train_path)
     test = load_series(test_path) if test_path and os.path.exists(test_path) else None
     if test is None and horizon is None:
@@ -286,6 +368,8 @@ def forecast_from_files(train_path="train.txt", test_path="test.txt", horizon=No
           + ("  (compared with test.txt)" if test is not None else ""))
     if dims is not None:
         _pick_dims(d, dims)                             # check the choice before the (slower) forecast
+    if animate:
+        kwargs["plot"] = False
     res = freefm_forecast(train, test, horizon=None if test is not None else horizon, save=out_prefix + ".png",
                           dims=dims, **kwargs)
     lo, hi = np.quantile(res["samples"], [0.1, 0.9], axis=1)
@@ -295,7 +379,10 @@ def forecast_from_files(train_path="train.txt", test_path="test.txt", horizon=No
     if "mse" in res:
         msg += f";  test MSE={res['mse']:.4g}, CRPS={res['crps']:.4g}"
     print(msg)
-    print(f"saved {out_prefix}.png, {out_prefix}_mean.txt, {out_prefix}_q10.txt, {out_prefix}_q90.txt")
+    picture = out_prefix + (".gif" if animate else ".png")
+    if animate:
+        animate_forecast(res, dims=dims, save=picture)
+    print(f"saved {picture}, {out_prefix}_mean.txt, {out_prefix}_q10.txt, {out_prefix}_q90.txt")
     return res
 
 

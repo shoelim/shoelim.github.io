@@ -1,5 +1,6 @@
 ---
 #layout: archive
+published: false   # older version kept for reference; publications.md is the live /publications/ page
 title: "Publications"
 permalink: /publications/
 author_profile: true

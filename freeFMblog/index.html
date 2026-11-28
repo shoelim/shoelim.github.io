@@ -32,6 +32,7 @@ title: "FreeFM: Forecasting Dynamical Systems Without Training a Neural Network"
   <script defer src="/assets/katex/katex.min.js"></script>
   <script defer src="/assets/katex/auto-render.min.js"></script>
   <script defer src="blog.js"></script>
+  <script defer src="lab/freefm-app.js"></script>
 </head>
 <body>
 
@@ -83,6 +84,7 @@ title: "FreeFM: Forecasting Dynamical Systems Without Training a Neural Network"
         <a href="https://arxiv.org/abs/2602.08318">Paper</a> &middot;
         <a href="https://github.com/shoelim/FreeFM">Code</a> &middot;
         <a href="https://colab.research.google.com/drive/1yA9_GlwIiZVtFlZjOXWbYadckxqOvPgu?usp=sharing">Notebook</a> &middot;
+        <a href="https://colab.research.google.com/github/shoelim/shoelim.github.io/blob/main/freeFMblog/FreeFM_lab.ipynb">Lab notebook</a> &middot;
         <a href="freefm_lab.py" download>Lab code</a><br>
         Updated November 2026
       </p>
@@ -487,7 +489,8 @@ def freefm_forecast(x_last, X0, X1, s_min, s, horizon,
       <p class="algo-title">Prepare your data</p>
       <ol>
         <li><strong>Two plain-text files:</strong> <code>train.txt</code> holds the observed past, and <code>test.txt</code> holds the
-          values that come right after it (the ground truth to compare with). Use exactly these names.</li>
+          values that come right after it (the ground truth to compare with). The Python route expects exactly these
+          names; the in-page tool accepts any.</li>
         <li><strong>Rows are time stamps</strong>, oldest first and equally spaced in time. The first row of <code>test.txt</code>
           is the time step right after the last row of <code>train.txt</code>.</li>
         <li><strong>Columns are dimensions</strong>, one per variable, in the same order in both files. A univariate series is a
@@ -507,9 +510,19 @@ def freefm_forecast(x_last, X0, X1, s_min, s, horizon,
 -6.63384 -7.38801 23.60015
 ...</code></pre>
     <p>
-      Then paste this cell into <a href="https://colab.research.google.com/">Colab</a> and run it. A file picker opens: select both
-      files. In Jupyter or plain Python, put the two files and <a href="freefm_lab.py" download>freefm_lab.py</a> in the working
-      folder instead; the cell then skips the upload step.
+      <strong>Run it here, no code needed.</strong> Choose your two files (or click <em>Use example data</em>), tick the columns
+      to plot, and click <em>Run forecast</em>. FreeFM runs inside this page, so your data never leaves your computer. When it
+      finishes, the forecast plays out step by step against the ground truth, and you can download it.
+    </p>
+    <div class="ffm-app" id="ffm-app">
+      <noscript><p>The in-page forecaster needs JavaScript. You can use the Python version below instead.</p></noscript>
+    </div>
+    <p>
+      <strong>Or run it in Python.</strong> The quickest route is the ready-made
+      <a href="https://colab.research.google.com/github/shoelim/shoelim.github.io/blob/main/freeFMblog/FreeFM_lab.ipynb">FreeFM lab notebook in Colab</a>: click <em>Runtime → Run all</em>, choose your two files when the
+      file picker opens, and the forecast plays out as an animation. The notebook also contains the tools described below.
+      To use your own notebook instead, paste this cell into <a href="https://colab.research.google.com/">Colab</a> or Jupyter.
+      Outside Colab, put the two files in the working folder; the cell then skips the upload step.
     </p>
 <pre><code>import os, urllib.request
 
@@ -532,27 +545,27 @@ try:
 except ImportError:
     pass   # not in Colab: the files are already in this folder
 
-# 3. forecast every column, then plot the chosen ones against test.txt
-from freefm_lab import forecast_from_files, show_forecast
-res = forecast_from_files("train.txt", "test.txt", dims=DIMS)</code></pre>
+# 3. forecast every column, then animate the chosen ones against test.txt
+from freefm_lab import forecast_from_files, show_forecast, animate_forecast
+res = forecast_from_files("train.txt", "test.txt", dims=DIMS, animate=True)</code></pre>
     <p>
-      The cell forecasts every column, prints the chosen bandwidths with the test MSE and CRPS, and plots the forecast mean
-      and its 10–90% band against <code>test.txt</code> for the columns in <code>DIMS</code>. It also saves the plot as
-      <code>forecast.png</code> and the forecast itself as <code>forecast_mean.txt</code>, <code>forecast_q10.txt</code> and
-      <code>forecast_q90.txt</code>, with the same layout as <code>test.txt</code>. To look at other columns, re-plot without
-      recomputing:
+      The cell forecasts every column and prints the chosen bandwidths with the test MSE and CRPS. It then shows the forecast
+      mean and its 10–90% band unfolding step by step against <code>test.txt</code>, for the columns in <code>DIMS</code>. It
+      saves the animation as <code>forecast.gif</code> and the forecast itself as <code>forecast_mean.txt</code>,
+      <code>forecast_q10.txt</code> and <code>forecast_q90.txt</code>, with the same layout as <code>test.txt</code>. To look
+      at other columns, re-plot without recomputing:
     </p>
-<pre><code>show_forecast(res, dims=[1])        # column 1 only
-show_forecast(res, dims=[0, 1, 2])  # several columns, one panel each</code></pre>
+<pre><code>show_forecast(res, dims=[1])        # column 1, still image
+animate_forecast(res, dims=[0, 2])  # columns 0 and 2, animated</code></pre>
     <p>
-      Under the hood, <code>forecast_from_files</code> calls <code>freefm_forecast</code>, which follows the notebook's
+      Under the hood, <code>forecast_from_files</code> calls <code>freefm_forecast</code>, which follows the tutorial notebook's
       single-trajectory protocol. It standardizes the data, picks $(\sigma_{\min}, \sigma)$ by one-step CRPS on the last 20% of
       <code>train.txt</code>, and rebuilds the memory bank from all of it. It then rolls out 50 particles. <code>test.txt</code> is
       used only for the plot and the scores. More options:
     </p>
     <ul>
       <li><strong>One column?</strong> Add a delay embedding so the state carries enough history to determine the next value:
-        <code>forecast_from_files("train.txt", "test.txt", lags=3, lag_step=8)</code>.</li>
+        <code>forecast_from_files("train.txt", "test.txt", lags=3, lag_step=5)</code>.</li>
       <li><strong>No ground truth?</strong> Skip <code>test.txt</code> and give the number of steps:
         <code>forecast_from_files("train.txt", None, horizon=100)</code>.</li>
       <li><strong>Arrays instead of files?</strong> <code>freefm_forecast(train, test, dims=[0, 2])</code> takes NumPy arrays of
