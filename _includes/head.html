@@ -16,7 +16,12 @@
 </script>
 
 <script>
-  try { if (localStorage.getItem('display') === 'dark') { document.documentElement.setAttribute('data-theme', 'dark'); } } catch (e) {}
+  document.documentElement.setAttribute('data-theme', 'dark');
+  try {
+    if (localStorage.getItem('display') === 'bright') {
+      document.documentElement.removeAttribute('data-theme');
+    }
+  } catch (e) {}
 </script>
 
 <!-- For all browsers -->
