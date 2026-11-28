@@ -1,0 +1,740 @@
+---
+layout: null
+permalink: /freeFMblog/
+title: "FreeFM: Forecasting Dynamical Systems Without Training a Neural Network"
+---
+{% raw %}<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>FreeFM: Forecasting Dynamical Systems Without Training a Neural Network</title>
+  <meta name="description" content="For Gaussian paths, the velocity field that flow matching learns on time series has a closed form: soft attention over observed transitions. Integrating it directly gives FreeFM, a training-free probabilistic forecaster.">
+  <meta name="author" content="Soon Hoe Lim">
+  <meta property="og:title" content="FreeFM: Forecasting Dynamical Systems Without Training a Neural Network">
+  <meta property="og:description" content="The closed-form flow matching field on sequential data, and how to forecast with it directly.">
+  <meta property="og:image" content="https://shoelim.github.io/freeFMblog/figures/freefm_overview.png">
+  <meta name="theme-color" content="#1b1d20">
+  <script>
+    var mode = 'dark';
+    try {
+      if (localStorage.getItem('display') === 'bright') {
+        mode = 'bright';
+      }
+    } catch (e) {}
+
+    if (mode === 'dark') {
+      document.documentElement.setAttribute('data-theme', 'dark');
+    }
+  </script>
+  <link rel="stylesheet" href="/assets/katex/katex.min.css">
+  <link rel="stylesheet" href="blog.css">
+  <script defer src="/assets/katex/katex.min.js"></script>
+  <script defer src="/assets/katex/auto-render.min.js"></script>
+  <script defer src="blog.js"></script>
+</head>
+<body>
+
+<header class="sticky-header">
+  <div class="sticky-header-inner">
+    <a class="home-link" href="/">Soon Hoe Lim</a>
+    <span class="sticky-title">FreeFM: Forecasting Without Training</span>
+    <div class="display-toggle" role="group" aria-label="Display">
+      <button type="button" data-display="bright" aria-pressed="false" title="Bright display" aria-label="Bright display">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><circle cx="12" cy="12" r="4.2"/><path d="M12 2.5v2.2M12 19.3v2.2M4.6 4.6l1.6 1.6M17.8 17.8l1.6 1.6M2.5 12h2.2M19.3 12h2.2M4.6 19.4l1.6-1.6M17.8 6.2l1.6-1.6"/></svg>
+      </button>
+      <button type="button" data-display="dark" aria-pressed="true" title="Dark display" aria-label="Dark display">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round" aria-hidden="true"><path d="M20 14.5A8.5 8.5 0 0 1 9.5 4a8.5 8.5 0 1 0 10.5 10.5z"/></svg>
+      </button>
+    </div>
+  </div>
+</header>
+
+<section class="hero">
+  <div class="wrap">
+    <a class="back-link" href="/projects/">&larr; Back to Projects</a>
+    <h1 class="blog-title">FreeFM: Forecasting Dynamical Systems Without Training a Neural Network</h1>
+    <p class="blog-subtitle">
+      Flow matching models for time series are usually trained as black boxes. But for the Gaussian paths used in
+      practice, the velocity field they are trained to learn can be written down exactly: soft attention over the
+      transitions you have already observed. Integrating that field directly gives FreeFM, a probabilistic forecaster
+      that needs no training at all.
+    </p>
+    <p class="blog-meta">
+      Based on <a href="https://arxiv.org/abs/2602.08318"><em>Is Flow Matching Just Trajectory Replay for Sequential Data?</em></a>
+      by Soon Hoe Lim, Shizheng Lin, Michael W. Mahoney, and N. Benjamin Erichson.
+    </p>
+  </div>
+</section>
+
+<section class="authors">
+  <div class="wrap authors-grid">
+    <div>
+      <p class="col-label">Author</p>
+      <p class="col-body"><a href="/">Soon Hoe Lim</a></p>
+    </div>
+    <div>
+      <p class="col-label">Affiliation</p>
+      <p class="col-body">KTH Royal Institute of Technology<br>Nordita, KTH and Stockholm University</p>
+    </div>
+    <div>
+      <p class="col-label">Resources</p>
+      <p class="col-body">
+        <a href="https://arxiv.org/abs/2602.08318">Paper</a> &middot;
+        <a href="https://github.com/shoelim/FreeFM">Code</a> &middot;
+        <a href="https://colab.research.google.com/drive/1yA9_GlwIiZVtFlZjOXWbYadckxqOvPgu?usp=sharing">Notebook</a> &middot;
+        <a href="freefm_lab.py" download>Lab code</a><br>
+        Updated November 2026
+      </p>
+    </div>
+  </div>
+</section>
+
+<div class="layout">
+  <nav class="toc" aria-label="Contents">
+    <h4>Contents</h4>
+    <ol>
+      <li><a href="#why">Why forecast without training?</a></li>
+      <li><a href="#setup">Flow matching on transitions</a></li>
+      <li><a href="#closed-form">The closed-form velocity field</a></li>
+      <li><a href="#replay">Replay plus a correction</a></li>
+      <li><a href="#forecast">From one step to a forecast</a></li>
+      <li><a href="#regimes">Two memory-bank regimes</a></li>
+      <li><a href="#results">Results</a></li>
+      <li><a href="#limits">When FreeFM struggles</a></li>
+      <li><a href="#lab">A FreeFM lab</a></li>
+      <li><a href="#notes">Practical notes</a></li>
+      <li><a href="#citation">Citation &amp; references</a></li>
+    </ol>
+  </nav>
+
+  <main class="body">
+
+    <div class="toc-inline">
+      <h3>Contents</h3>
+      <ol>
+        <li><a href="#why">Why forecast without training?</a></li>
+        <li><a href="#setup">Flow matching on transitions</a></li>
+        <li><a href="#closed-form">The closed-form velocity field</a></li>
+        <li><a href="#replay">Replay plus a correction</a></li>
+        <li><a href="#forecast">From one step to a forecast</a></li>
+        <li><a href="#regimes">Two memory-bank regimes</a></li>
+        <li><a href="#results">Results</a></li>
+        <li><a href="#limits">When FreeFM struggles</a></li>
+        <li><a href="#lab">A FreeFM lab</a></li>
+      <li><a href="#notes">Practical notes</a></li>
+        <li><a href="#citation">Citation &amp; references</a></li>
+      </ol>
+    </div>
+
+    <div class="key-idea">
+      <p><strong>TL;DR:</strong> For Gaussian probability paths, the velocity field that empirical flow matching trains
+      toward has a closed form: a linear term plus soft attention over observed transitions. Integrating it directly gives
+      <strong>FreeFM</strong>, a training-free probabilistic forecaster. It works well when the memory bank covers the
+      states you forecast from, and degrades in predictable ways when it does not. <a class="cite-ref" href="#ref-1">[1]</a></p>
+    </div>
+
+    <figure>
+      <img src="figures/freefm_overview.png" alt="FreeFM overview: historical transitions form a memory bank; a training-free sampler integrates the closed-form velocity using attention over the bank; repeating the step gives an ensemble forecast." loading="lazy" width="1400" height="707">
+      <figcaption><strong>FreeFM at a glance.</strong> Observed transitions $(x_0^{(j)}, x_1^{(j)})$ form a memory bank.
+      Each forecast step integrates a closed-form flow from the current state, with velocities blended by attention over the
+      bank. Repeating the step with many particles gives a probabilistic forecast.</figcaption>
+    </figure>
+
+    <!-- 1 -->
+    <h2 id="why"><span class="num">1.</span>Why forecast without training?</h2>
+    <p>
+      Flow matching (FM) <a class="cite-ref" href="#ref-2">[2]</a> trains a neural network to output a velocity field;
+      integrating that field turns noise, or the present state of a system, into samples of what comes next. For time series
+      this gives a flexible way to produce <em>probabilistic</em> forecasts: many plausible futures instead of a single guess.
+    </p>
+    <p>
+      That raises a basic question: <em>what is the network actually trying to learn?</em> With a finite dataset and the
+      Gaussian probability paths used in practice, the answer is explicit <a class="cite-ref" href="#ref-1">[1]</a>.
+      The optimal velocity field is a closed-form function of the observed transitions, so a trained FM model is a parametric
+      approximation of a known nonparametric target. That target can also be used directly as a forecaster, with no network and
+      no training. We call it <strong>FreeFM</strong>.
+    </p>
+    <p>This is useful in two ways:</p>
+    <ol>
+      <li>as a <strong>lightweight forecasting baseline</strong> that needs only stored transitions, and</li>
+      <li>as a <strong>lens on finite-sample flow matching</strong>: it shows exactly when an FM model can only replay its
+      data, and when the probability path makes it do something more.</li>
+    </ol>
+
+    <!-- 2 -->
+    <h2 id="setup"><span class="num">2.</span>Flow matching on transitions</h2>
+    <p>
+      We observe a system at discrete times and collect $M$ one-step <strong>transitions</strong>: pairs of consecutive states
+      from one trajectory or from many,
+    </p>
+    $$\mathcal{D}_M = \big\{ (x_0^{(j)},\, x_1^{(j)}) \big\}_{j=1}^{M}, \qquad x_0^{(j)}, x_1^{(j)} \in \mathbb{R}^d .$$
+    <p>
+      For each transition, flow matching uses a <strong>Gaussian bridge</strong> from the current state to the next one. At
+      flow time $t \in [0,1]$ (not to be confused with physical time) the bridge has mean and width
+    </p>
+    $$m_t^{(j)} = (1-t)\,x_0^{(j)} + t\,x_1^{(j)}, \qquad c_t^2 = \sigma_{\min}^2 + \sigma^2\, t(1-t),$$
+    <p>
+      so $Z_t^{(j)} = m_t^{(j)} + c_t\,\xi$ with $\xi \sim \mathcal{N}(0, I_d)$. The floor $\sigma_{\min} > 0$ sets the width
+      at both ends, and $\sigma$ adds extra spread in the middle of the path (Figure 2, left). A point $z$ on this bridge
+      moves with the <strong>conditional velocity</strong>
+    </p>
+    $$u_t^{(j)}(z) = \Delta^{(j)} + G_t\,\big(z - m_t^{(j)}\big), \qquad \Delta^{(j)} = x_1^{(j)} - x_0^{(j)}, \qquad G_t = \frac{\dot c_t}{c_t} = \frac{\sigma^2 (1-2t)}{2\,c_t^2}.$$
+    <p>
+      In words: travel along the transition $\Delta^{(j)}$, while widening ($G_t &gt; 0$, first half) or narrowing
+      ($G_t &lt; 0$, second half) around the bridge mean. A neural FM model regresses one field $v_\theta(t,z)$ onto these
+      conditional velocities, averaging over transitions $j$, times $t$ and bridge samples $z$.
+    </p>
+
+    <!-- 3 -->
+    <h2 id="closed-form"><span class="num">3.</span>The closed-form velocity field</h2>
+    <p>
+      Because the data are a finite set of transitions, that regression has an exact minimizer. At a point $z$ and time $t$
+      it averages the conditional velocities, weighting each transition by how likely its bridge is to pass through $z$
+      (Proposition 1 in <a class="cite-ref" href="#ref-1">[1]</a>):
+    </p>
+    $$\hat v(t,z) = \sum_{j=1}^{M} \alpha_j(t,z)\, u_t^{(j)}(z), \qquad
+      \alpha_j(t,z) = \frac{\exp\!\big(-\|z - m_t^{(j)}\|^2 / 2c_t^2\big)}{\sum_{k=1}^{M} \exp\!\big(-\|z - m_t^{(k)}\|^2 / 2c_t^2\big)} .$$
+    <p>Collecting terms gives the form used in practice:</p>
+    $$\hat v(t,z) = G_t\, z + \sum_{j=1}^{M} \alpha_j(t,z)\, \Big( \Delta^{(j)} - G_t\, m_t^{(j)} \Big).$$
+    <div class="key-idea">
+      <p><strong>Key insight:</strong> the weights $\alpha_j$ are a <em>softmax attention</em>. The query is the current point
+      $z$, the keys are the bridge means $m_t^{(j)}$, and the temperature is $2c_t^2$. The values are per-transition velocities.
+      The "network" is replaced by a memory bank and one attention layer, with no learned parameters.</p>
+    </div>
+    <figure>
+      <video autoplay loop muted playsinline preload="metadata" poster="videos/flow_step_poster.png" width="1120" height="500"
+             aria-label="Animation of one FreeFM forecast step on the damped oscillator.">
+        <source src="videos/flow_step.mp4" type="video/mp4">
+      </video>
+      <figcaption><strong>One forecast step, seen as a flow.</strong> Particles start around the current state
+      (white star) and follow $\hat v$ from $t=0$ to $t=1$. Stored transitions glow in proportion to their attention weight,
+      and the bar chart tracks the eight most important ones. Attention starts on the transitions nearest to the current state,
+      spreads over many of them mid-path as the bandwidth $c_t$ (dashed circle) widens, then sharpens again as the particles land
+      next to the true next state (white cross). <em>Damped oscillator, 14 stored paths subsampled so each transition is visible;
+      $\sigma_{\min}=0.015$, $\sigma=0.12$ (larger than in forecasting, to make the mid-path spread visible). Click to pause.</em></figcaption>
+    </figure>
+
+    <!-- 4 -->
+    <h2 id="replay"><span class="num">4.</span>Replay plus a correction</h2>
+    <p>
+      Is FreeFM, and so empirical flow matching, "just trajectory replay"? Rewriting the field answers this. Since
+      $\sum_j \alpha_j = 1$,
+    </p>
+    $$\hat v(t,z) \;=\; \underbrace{\sum_{j=1}^{M} \alpha_j(t,z)\, \Delta^{(j)}}_{\text{transition replay}}
+      \;+\; \underbrace{G_t \Big( z - \sum_{j=1}^{M} \alpha_j(t,z)\, m_t^{(j)} \Big)}_{\text{mixture score correction}} .$$
+    <p>
+      The first term <strong>replays</strong> observed one-step moves $\Delta^{(j)}$, averaged by similarity. The second term is
+      a <strong>score correction</strong>. The bridges together form a Gaussian mixture $\hat p_t$ with score
+      $\nabla \log \hat p_t(z) = -\big(z - \sum_j \alpha_j m_t^{(j)}\big)/c_t^2$, so the correction equals
+      $-\tfrac{\sigma^2(1-2t)}{2}\, \nabla \log \hat p_t(z)$. It pushes particles <em>against</em> the score for $t &lt; \tfrac12$,
+      vanishes at $t = \tfrac12$, and pulls them <em>along</em> it for $t &gt; \tfrac12$ (Figure 2, right).
+    </p>
+    <figure>
+      <img src="figures/schedule.png" alt="Left: the bandwidth c_t over flow time for two settings. Right: the coefficient G_t, positive for t below one half and negative above." loading="lazy" width="1680" height="570">
+      <figcaption><strong>Figure 2. The probability path sets the dynamics.</strong> Left: the bandwidth $c_t$ is the attention
+      temperature, so larger $\sigma$ blends more transitions mid-path. Right: the sign of $G_t$ decides whether the correction
+      spreads particles apart (first half) or pulls them toward the mixture mean, which ends at the stored successors (second half).</figcaption>
+    </figure>
+    <p>Two limits make the picture concrete <a class="cite-ref" href="#ref-1">[1]</a>:</p>
+    <ul>
+      <li><strong>$c_t \to 0$ (vanishing bandwidth):</strong> attention collapses onto the single closest bridge, and FreeFM
+      becomes <em>nearest-neighbour transition replay</em>, which is pure memorization.</li>
+      <li><strong>$\sigma \to 0$ with $\sigma_{\min} &gt; 0$ fixed:</strong> the correction vanishes, leaving <em>finite-bandwidth</em>
+      replay: a smooth, kernel-weighted average of observed moves rather than a hard lookup.</li>
+    </ul>
+    <div class="key-idea">
+      <p><strong>So is it just replay?</strong> Not in general. Positive bandwidth blends transitions from different places and
+      even different trajectories, so a rollout can switch smoothly between them. The path-induced score correction then
+      systematically modifies the replayed motion. Memorization and generalization sit on a continuum controlled by
+      $(\sigma_{\min}, \sigma)$.</p>
+    </div>
+    <div class="warning">
+      <p><strong>Stiffness:</strong> $G_t$ grows like $c_t^{-2}$ and the attention weights change even faster near the endpoints,
+      so a very small $\sigma_{\min}$ makes the flow stiff. Smaller $\sigma_{\min}$ matches endpoints more sharply but needs more
+      integration steps, while larger values are more stable but smooth more. In practice both parameters are chosen by validation.</p>
+    </div>
+
+    <!-- 5 -->
+    <h2 id="forecast"><span class="num">5.</span>From one step to a forecast</h2>
+    <p>
+      To forecast the next state from the current one $x_k$, start a small cloud of particles at $x_k$ and let the closed-form
+      field carry them for one unit of flow time:
+    </p>
+    $$Z_0 \sim \mathcal{N}\big(x_k,\ \sigma_{\min}^2 I_d\big), \qquad \frac{dZ_t}{dt} = \hat v(t, Z_t), \qquad Z_1 \approx x_{k+1}.$$
+    <div class="algo">
+      <p class="algo-title">FreeFM forecasting</p>
+      <ol>
+        <li><strong>Memory bank:</strong> store all observed transitions $(x_0^{(j)}, x_1^{(j)})$.</li>
+        <li><strong>Bandwidths:</strong> pick $(\sigma_{\min}, \sigma)$ on a validation split, for example by CRPS.</li>
+        <li><strong>Initialize:</strong> draw $S$ particles $Z_0 \sim \mathcal{N}(x_k, \sigma_{\min}^2 I)$ around the last observation.</li>
+        <li><strong>Flow:</strong> integrate $dZ/dt = \hat v(t, Z)$ from $t=0$ to $t=1$ (Euler or RK4; the notebook uses 10 to 100 steps).</li>
+        <li><strong>Read off:</strong> the $S$ endpoints $Z_1$ are samples of the next state.</li>
+        <li><strong>Roll out:</strong> repeat from each particle's own endpoint. The ensemble is propagated, not collapsed to its mean, so
+        uncertainty accumulates naturally over the horizon.</li>
+      </ol>
+    </div>
+    <p>The whole method fits in a few lines of NumPy:</p>
+<pre><code>import numpy as np
+
+def freefm_velocity(z, t, X0, X1, s_min, s):
+    """Closed-form empirical FM velocity v(t, z), particles z: (B, d)."""
+    c2 = s_min**2 + s**2 * t * (1 - t)       # bandwidth c_t^2
+    G = s**2 * (1 - 2 * t) / (2 * c2)        # linear coefficient G_t
+    m = (1 - t) * X0 + t * X1                # bridge means m_t^(j), (M, d)
+    logits = -((z[:, None, :] - m[None]) ** 2).sum(-1) / (2 * c2)
+    alpha = np.exp(logits - logits.max(1, keepdims=True))
+    alpha /= alpha.sum(1, keepdims=True)     # attention weights, (B, M)
+    return G * z + alpha @ ((X1 - X0) - G * m)
+
+def freefm_forecast(x_last, X0, X1, s_min, s, horizon,
+                    S=50, ode_steps=10, seed=0):
+    rng = np.random.default_rng(seed)
+    # Z_0 ~ N(x_k, s_min^2 I)
+    z = x_last + s_min * rng.standard_normal((S, x_last.size))
+    out = []
+    for _ in range(horizon):       # one forecast step = one flow on [0, 1]
+        for i in range(ode_steps):  # explicit Euler
+            v = freefm_velocity(z, i / ode_steps, X0, X1, s_min, s)
+            z = z + v / ode_steps
+        out.append(z.copy())        # S samples of the next state
+    return np.stack(out)            # shape (horizon, S, d)</code></pre>
+    <p>
+      Here <code>X0</code> and <code>X1</code> are the stacked transitions: each row of <code>X1</code> is the state that followed the
+      same row of <code>X0</code>. For large memory banks, the notebook and the <a href="https://github.com/shoelim/FreeFM">reference code</a>
+      restrict attention to the top-$k$ nearest transitions, which makes each step much cheaper with little change in the result.
+    </p>
+    <figure>
+      <video autoplay loop muted playsinline preload="metadata" poster="videos/forecast_dho_poster.png" width="1120" height="490"
+             aria-label="Animation of a FreeFM ensemble forecast on the damped oscillator.">
+        <source src="videos/forecast_dho.mp4" type="video/mp4">
+      </video>
+      <figcaption><strong>A probabilistic forecast, step by step.</strong> Left: the ensemble (cyan) moves along the held-out
+      spiral, through a memory bank built from 50 other trajectories (grey). Right: the forecast mean and 10–90% band follow
+      the true future (dashed) over 500 steps. <em>Damped oscillator ($\omega=2$, $\zeta=0.15$, $\Delta t = 0.01$);
+      $\sigma_{\min}=\sigma=0.01$; 40 particles, 10 Euler steps per forecast step, top-64 attention.</em></figcaption>
+    </figure>
+
+    <!-- 6 -->
+    <h2 id="regimes"><span class="num">6.</span>Two memory-bank regimes</h2>
+    <p>The same algorithm answers two different forecasting questions, depending on where the memory bank comes from.</p>
+    <div class="table-wrap">
+      <table>
+        <thead><tr><th>Regime</th><th>Memory bank</th><th>Validation split</th><th>Forecasting question</th></tr></thead>
+        <tbody>
+          <tr><td><strong>Many trajectories</strong></td><td>transitions pooled from many independent trajectories</td><td>held-out trajectories</td><td>Can FreeFM forecast <em>new</em> trajectories of the same system?</td></tr>
+          <tr><td><strong>Single trajectory</strong></td><td>transitions from one observed path</td><td>a later segment of the same path</td><td>Can FreeFM forecast the <em>future</em> of this one path?</td></tr>
+        </tbody>
+      </table>
+    </div>
+    <p>
+      In the single-trajectory setting, the observed prefix is split into a training segment and a validation segment. FreeFM
+      uses only the training segment while $(\sigma_{\min}, \sigma)$ are selected. The final memory bank is then rebuilt from
+      every transition observed before the forecast boundary.
+    </p>
+    <div class="key-idea">
+      <p><strong>Key insight:</strong> FreeFM is only as good as the local transition coverage of its memory bank. The two regimes
+      differ mainly in how much of the relevant state space that coverage includes.</p>
+    </div>
+
+    <!-- 7 -->
+    <h2 id="results"><span class="num">7.</span>Results</h2>
+    <p>
+      The table summarizes the four experiments in the <a href="https://colab.research.google.com/drive/1yA9_GlwIiZVtFlZjOXWbYadckxqOvPgu?usp=sharing">tutorial notebook</a>.
+      Bandwidths were selected on validation CRPS, and lower is better for every metric.
+    </p>
+    <div class="table-wrap">
+      <table>
+        <thead>
+          <tr><th>Experiment</th><th class="num">$\sigma_{\min}$</th><th class="num">$\sigma$</th><th class="num">Val. CRPS</th><th>Forecast error</th><th>Reading</th></tr>
+        </thead>
+        <tbody>
+          <tr><td>DHO, many trajectories</td><td class="num">0.01</td><td class="num">0.01</td><td class="num">0.00255</td><td>MSE $1.65\times10^{-5}$</td><td>Near-perfect: the bank covers the spiral densely.</td></tr>
+          <tr><td>Lorenz-63, many trajectories</td><td class="num">0.02</td><td class="num">0.01</td><td class="num">0.02628</td><td>MSE $5.83\times10^{-3}$ (first 50 steps); $1.82\times10^{-1}$ (full)</td><td>Accurate locally; chaotic divergence over long horizons.</td></tr>
+          <tr><td>DHO, single trajectory</td><td class="num">0.03</td><td class="num">0.01</td><td class="num">0.00818</td><td>MSE $1.04\times10^{-2}$</td><td>Much harder: the future leaves the observed support.</td></tr>
+          <tr><td>Lorenz-63, single trajectory</td><td class="num">0.01</td><td class="num">0.01</td><td class="num">0.00267</td><td>MSE $1.27\times10^{-2}$</td><td>The short future stays close to the observed support.</td></tr>
+        </tbody>
+      </table>
+    </div>
+
+    <h3 id="dho">Damped harmonic oscillator</h3>
+    <p>
+      The damped oscillator is a friendly sanity check: two dimensions, a smooth spiral phase portrait, and nearby transitions
+      that are genuinely informative. With a memory bank of many spirals, FreeFM reuses local transition directions almost
+      exactly, both in phase space and coordinate by coordinate.
+    </p>
+    <div class="pair">
+      <figure><img src="assets/figure_cell19_04.png" alt="DHO phase portrait: forecast mean on top of the true future." loading="lazy">
+        <figcaption><strong>Phase portrait.</strong> Forecast mean (dashed) over the true future.</figcaption></figure>
+      <figure><img src="assets/figure_cell19_02.png" alt="DHO position forecast versus time." loading="lazy">
+        <figcaption><strong>Position $x(t)$.</strong> The forecast starts at the dotted line.</figcaption></figure>
+    </div>
+    <details>
+      <summary>More diagnostics: training data, velocity, autocorrelation</summary>
+      <div class="grid3">
+        <img src="assets/figure_cell16_01.png" alt="DHO training trajectories in phase space." loading="lazy">
+        <img src="assets/figure_cell19_03.png" alt="DHO velocity forecast versus time." loading="lazy">
+        <img src="assets/figure_cell19_05.png" alt="DHO autocorrelation of forecast versus truth." loading="lazy">
+      </div>
+    </details>
+
+    <h3 id="lorenz">Lorenz-63</h3>
+    <p>
+      Lorenz-63 is the stress test. It is chaotic, so small errors grow exponentially and no forecaster can stay pointwise
+      synchronized forever. FreeFM tracks the local dynamics well; the short-window error is about 30 times smaller than the
+      full-horizon error. Its ensemble spread grows as predictability is lost, which is exactly what a probabilistic forecast
+      should do.
+    </p>
+    <figure>
+      <video autoplay loop muted playsinline preload="metadata" poster="videos/forecast_lorenz_poster.png" width="1120" height="520"
+             aria-label="Animation of a FreeFM ensemble forecast on the Lorenz-63 attractor.">
+        <source src="videos/forecast_lorenz.mp4" type="video/mp4">
+      </video>
+      <figcaption><strong>Forecasting a chaotic system.</strong> Left: the ensemble rides the attractor next to the true path. Right:
+      the forecast mean tracks the truth for roughly three Lyapunov times, after which the 10–90% band widens as nearby trajectories
+      separate. <em>Lorenz-63 ($\sigma=10$, $\rho=28$, $\beta=8/3$, $\Delta t=0.01$); 50 stored trajectories;
+      $\sigma_{\min}=0.02$, $\sigma=0.01$; 40 particles, top-256 attention; time axis in Lyapunov times ($\lambda \approx 0.906$).</em></figcaption>
+    </figure>
+    <div class="pair">
+      <figure><img src="assets/figure_cell24_10.png" alt="Lorenz-63 3D phase portrait of forecast versus truth." loading="lazy">
+        <figcaption><strong>Phase space</strong> (notebook run).</figcaption></figure>
+      <figure><img src="assets/figure_cell24_07.png" alt="Lorenz-63 x coordinate forecast versus time." loading="lazy">
+        <figcaption><strong>$x(t)$</strong> with the 10–90% band (notebook run).</figcaption></figure>
+    </div>
+    <details>
+      <summary>More diagnostics: training attractor, $y(t)$, $z(t)$, autocorrelation</summary>
+      <div class="grid3">
+        <img src="assets/figure_cell22_06.png" alt="Lorenz-63 training trajectories." loading="lazy">
+        <img src="assets/figure_cell24_08.png" alt="Lorenz-63 y coordinate forecast." loading="lazy">
+        <img src="assets/figure_cell24_09.png" alt="Lorenz-63 z coordinate forecast." loading="lazy">
+        <img src="assets/figure_cell24_11.png" alt="Lorenz-63 autocorrelation comparison." loading="lazy">
+      </div>
+    </details>
+    <p>
+      For chaotic systems, statistical and phase-space diagnostics such as autocorrelation, attractor geometry and CRPS say more than
+      full-horizon pointwise MSE.
+    </p>
+
+    <h3 id="single">Single-trajectory forecasting</h3>
+    <p>
+      With one observed path, the memory bank holds about 400 transitions from a single spiral or a single stretch of the attractor.
+      This is closer to classical time-series forecasting, and more fragile: whenever the future visits states the path never
+      passed near, there is nothing relevant to retrieve.
+    </p>
+    <div class="pair">
+      <figure><img src="assets/figure_cell31_14.png" alt="Single-trajectory DHO phase portrait." loading="lazy">
+        <figcaption><strong>DHO, one path.</strong> MSE $1.04\times10^{-2}$, terminal error 0.309.</figcaption></figure>
+      <figure><img src="assets/figure_cell32_19.png" alt="Single-trajectory Lorenz-63 phase portrait." loading="lazy">
+        <figcaption><strong>Lorenz-63, one path.</strong> MSE $1.27\times10^{-2}$, terminal error 0.360.</figcaption></figure>
+    </div>
+    <details>
+      <summary>More diagnostics: coordinates and autocorrelation</summary>
+      <div class="grid3">
+        <img src="assets/figure_cell31_12.png" alt="Single-trajectory DHO x forecast." loading="lazy">
+        <img src="assets/figure_cell31_13.png" alt="Single-trajectory DHO v forecast." loading="lazy">
+        <img src="assets/figure_cell31_15.png" alt="Single-trajectory DHO autocorrelation." loading="lazy">
+        <img src="assets/figure_cell32_16.png" alt="Single-trajectory Lorenz x forecast." loading="lazy">
+        <img src="assets/figure_cell32_17.png" alt="Single-trajectory Lorenz y forecast." loading="lazy">
+        <img src="assets/figure_cell32_18.png" alt="Single-trajectory Lorenz z forecast." loading="lazy">
+        <img src="assets/figure_cell32_20.png" alt="Single-trajectory Lorenz autocorrelation." loading="lazy">
+      </div>
+    </details>
+
+    <h3 id="benchmark">At scale</h3>
+    <p>
+      The paper evaluates FreeFM on 135 chaotic systems, with 20 trajectories each and a horizon of about five Lyapunov times.
+      Without any training, it outperforms fully trained baselines on average in sMAPE and valid prediction time. Its average
+      valid prediction time is above 1, the highest of all the methods compared, under a strict 20% sMAPE threshold. In
+      probabilistic forecasting it beats a trained vanilla FM model in CRPS. <a class="cite-ref" href="#ref-1">[1]</a>
+    </p>
+
+    <!-- 8 -->
+    <h2 id="limits"><span class="num">8.</span>When FreeFM struggles</h2>
+    <p>
+      FreeFM retrieves and blends; it cannot invent transitions it has never seen. The clearest failure mode is
+      <strong>coverage</strong>. A damped spiral keeps moving inward, so a memory bank made from one path's early, wide loops has
+      nothing to say about the tight loops that come next.
+    </p>
+    <figure>
+      <img src="figures/coverage.png" alt="Two phase portraits: with one observed path the forecast drifts away from the true inner spiral; with fifty paths it follows it." loading="lazy" width="1680" height="690">
+      <figcaption><strong>Coverage decides accuracy.</strong> The same starting state, forecast for 450 steps. Left: the memory bank is
+      one observed path, the forecast leaves its support, and the error is about 3,000 times larger. Right: with 50 stored
+      paths, the bank covers the inner spiral and the forecast follows the truth.</figcaption>
+    </figure>
+    <div class="warning">
+      <p><strong>Know the failure modes:</strong></p>
+      <ul>
+        <li><strong>Coverage:</strong> no extrapolation beyond the observed support of the memory bank.</li>
+        <li><strong>Chaos:</strong> long-horizon pointwise agreement is not expected. Judge chaotic forecasts by their statistics.</li>
+        <li><strong>Cost:</strong> each velocity evaluation touches the whole bank, $O(M)$ per particle. Use top-$k$ attention for large banks.</li>
+        <li><strong>Stiffness:</strong> very small $\sigma_{\min}$ needs more ODE steps, and near-ties between stored transitions make
+        individual rollouts sensitive to tiny perturbations.</li>
+      </ul>
+    </div>
+
+    <!-- 9 -->
+    <h2 id="lab"><span class="num">9.</span>A FreeFM lab: forecast your data, then look inside</h2>
+    <p>
+      The post comes with <a href="freefm_lab.py" download><code>freefm_lab.py</code></a>: one file, NumPy and Matplotlib only,
+      that runs as-is in Colab or any notebook. It does two jobs. It forecasts any time series you give it, and it exposes every
+      quantity in the closed-form field, so you can watch the mechanism at work. The question behind it is the one behind the
+      paper: <em>what mechanisms does the empirical flow matching objective induce on sequential data, and how do they relate to
+      what trained neural FM models learn and how well they forecast?</em>
+    </p>
+
+    <h3 id="lab-forecast">Forecast your own series</h3>
+    <div class="algo">
+      <p class="algo-title">Prepare your data</p>
+      <ol>
+        <li><strong>Two plain-text files:</strong> <code>train.txt</code> holds the observed past, and <code>test.txt</code> holds the
+          values that come right after it (the ground truth to compare with). Use exactly these names.</li>
+        <li><strong>Rows are time stamps</strong>, oldest first and equally spaced in time. The first row of <code>test.txt</code>
+          is the time step right after the last row of <code>train.txt</code>.</li>
+        <li><strong>Columns are dimensions</strong>, one per variable, in the same order in both files. A univariate series is a
+          single column.</li>
+        <li><strong>Numbers only:</strong> separate them with spaces, tabs or commas, and use a dot for decimals
+          (<code>3.14</code>, not <code>3,14</code>). No header row (lines starting with <code>#</code> are skipped) and no
+          missing values.</li>
+      </ol>
+    </div>
+    <p>
+      For a three-dimensional series, <code>train.txt</code> starts like this. Try the example files first to see the format:
+      <a href="example/train.txt" download>train.txt</a> (3,850 rows) and <a href="example/test.txt" download>test.txt</a>
+      (150 rows) are the Lorenz-63 data used below.
+    </p>
+<pre><code>-6.51201 -6.97383 23.92418
+-6.56562 -7.17534 23.75101
+-6.63384 -7.38801 23.60015
+...</code></pre>
+    <p>
+      Then paste this cell into <a href="https://colab.research.google.com/">Colab</a> and run it. A file picker opens: select both
+      files. In Jupyter or plain Python, put the two files and <a href="freefm_lab.py" download>freefm_lab.py</a> in the working
+      folder instead; the cell then skips the upload step.
+    </p>
+<pre><code>import os, urllib.request
+
+DIMS = None   # columns to plot (0 = first column), e.g. [0, 2]
+              # None: all columns (the first 3 if there are more than 4)
+
+# 1. get the lab (one file, NumPy + Matplotlib only)
+if not os.path.exists("freefm_lab.py"):
+    url = "https://shoelim.github.io/freeFMblog/freefm_lab.py"
+    urllib.request.urlretrieve(url, "freefm_lab.py")
+
+# 2. upload train.txt and test.txt (in Colab a file picker opens)
+try:
+    from google.colab import files
+    for name, data in files.upload().items():
+        low = name.lower()   # Colab may rename: "train (1).txt"
+        target = ("train.txt" if low.startswith("train") else
+                  "test.txt" if low.startswith("test") else name)
+        open(target, "wb").write(data)
+except ImportError:
+    pass   # not in Colab: the files are already in this folder
+
+# 3. forecast every column, then plot the chosen ones against test.txt
+from freefm_lab import forecast_from_files, show_forecast
+res = forecast_from_files("train.txt", "test.txt", dims=DIMS)</code></pre>
+    <p>
+      The cell forecasts every column, prints the chosen bandwidths with the test MSE and CRPS, and plots the forecast mean
+      and its 10–90% band against <code>test.txt</code> for the columns in <code>DIMS</code>. It also saves the plot as
+      <code>forecast.png</code> and the forecast itself as <code>forecast_mean.txt</code>, <code>forecast_q10.txt</code> and
+      <code>forecast_q90.txt</code>, with the same layout as <code>test.txt</code>. To look at other columns, re-plot without
+      recomputing:
+    </p>
+<pre><code>show_forecast(res, dims=[1])        # column 1 only
+show_forecast(res, dims=[0, 1, 2])  # several columns, one panel each</code></pre>
+    <p>
+      Under the hood, <code>forecast_from_files</code> calls <code>freefm_forecast</code>, which follows the notebook's
+      single-trajectory protocol. It standardizes the data, picks $(\sigma_{\min}, \sigma)$ by one-step CRPS on the last 20% of
+      <code>train.txt</code>, and rebuilds the memory bank from all of it. It then rolls out 50 particles. <code>test.txt</code> is
+      used only for the plot and the scores. More options:
+    </p>
+    <ul>
+      <li><strong>One column?</strong> Add a delay embedding so the state carries enough history to determine the next value:
+        <code>forecast_from_files("train.txt", "test.txt", lags=3, lag_step=8)</code>.</li>
+      <li><strong>No ground truth?</strong> Skip <code>test.txt</code> and give the number of steps:
+        <code>forecast_from_files("train.txt", None, horizon=100)</code>.</li>
+      <li><strong>Arrays instead of files?</strong> <code>freefm_forecast(train, test, dims=[0, 2])</code> takes NumPy arrays of
+        shape (T,) or (T, d).</li>
+      <li><strong>Size:</strong> FreeFM stores every transition. A few thousand rows take about 10–20 s on a laptop CPU.</li>
+    </ul>
+    <figure>
+      <a href="figures/lab_forecast.png"><img src="figures/lab_forecast.png" alt="FreeFM forecast of the three Lorenz-63 coordinates against the held-out ground truth, with a 10 to 90 percent band." loading="lazy" width="1100" height="869"></a>
+      <figcaption><strong>Plug-and-play forecast</strong> from the example <code>train.txt</code> and <code>test.txt</code>
+      (Lorenz-63, 3,850 observed steps and 150 held out), with <code>DIMS = None</code>. Validation picks
+      $\sigma_{\min}=\sigma=0.01$ (standardized units). MSE 1.70 and CRPS 0.80, against a test variance of about 210.</figcaption>
+    </figure>
+    <details>
+      <summary>Only $x(t)$ observed: a delay-embedded forecast</summary>
+      <figure>
+        <img src="figures/lab_univariate.png" alt="Univariate FreeFM forecast of the Lorenz x coordinate with a delay embedding." loading="lazy" width="1100" height="319">
+        <figcaption>The same split with only $x$ observed, <code>lags=3, lag_step=8</code>. The state is
+        $(x_{k-16}, x_{k-8}, x_k)$. The band widens where the delayed coordinates no longer pin down the path. MSE 10.3,
+        test variance 48.</figcaption>
+      </figure>
+    </details>
+    <p>Every quantity in the field is a knob you can turn:</p>
+    <div class="table-wrap">
+      <table>
+        <thead><tr><th>Argument</th><th>What it controls</th><th>What to look for</th></tr></thead>
+        <tbody>
+          <tr><td><code>sigma_min</code></td><td>bridge width at both ends: the attention temperature near $t=0,1$ and the initial particle spread</td><td>small: nearest-neighbour replay; large: smoothing</td></tr>
+          <tr><td><code>sigma</code></td><td>extra width mid-path, and so the size of the score correction</td><td><code>sigma=0</code> removes the correction exactly</td></tr>
+          <tr><td><code>topk</code></td><td>attend only to the $k$ nearest bridges</td><td><code>None</code> is the exact field</td></tr>
+          <tr><td><code>ode_steps</code></td><td>Euler steps per forecast step</td><td>raise it when $\sigma_{\min}$ is small (stiffness)</td></tr>
+          <tr><td><code>lags</code>, <code>lag_step</code></td><td>delay embedding of the state</td><td>needed for univariate or partial observations</td></tr>
+          <tr><td><code>n_samples</code></td><td>number of particles</td><td>more give smoother bands</td></tr>
+        </tbody>
+      </table>
+    </div>
+    <p>
+      You can also build a model directly, for example <code>m = FreeFM(train, sigma_min=0.1, sigma=0.1)</code>.
+      <code>m.velocity(z, t, parts=True)</code> then returns $\hat v$, its replay and correction terms, the attention weights,
+      $G_t$ and the effective number of transitions $1/\sum_j \alpha_j^2$.
+    </p>
+
+    <h3 id="lab-explain">Trace a forecast back to the data</h3>
+    <p>
+      Since $\hat v$ is an $\alpha$-weighted sum of conditional velocities, every Euler step splits over the stored transitions.
+      Summing over the steps $t_i$ (with step size $h$) gives an exact decomposition of one forecast step:
+    </p>
+    $$Z_1 - Z_0 \;=\; \sum_{j=1}^{M} \underbrace{\sum_{i} h\, \alpha_j(t_i, Z_{t_i})\, u_{t_i}^{(j)}(Z_{t_i})}_{\text{contribution of transition } j},$$
+    <p>
+      and each contribution splits again into its replay part $h\,\alpha_j \Delta^{(j)}$ and its correction part
+      $h\,\alpha_j G_{t}(Z_t - m_{t}^{(j)})$. <code>explain_step</code> computes this split and labels every transition with
+      where it came from: which series, and at what time index. A forecast can then be traced back to the exact moments in the
+      data it reused.
+    </p>
+<pre><code>from freefm_lab import explain_step, sweep_bandwidths, compare_neural_fm
+
+T = explain_step(res["model"])   # trace the next step from the end of train
+T["table"]    # top transitions: series, time, share, replay, correction</code></pre>
+<pre><code>1 of 3849 transitions contribute; split is exact to 1.1e-16
+ rank  series  time   share   |replay|  |correction|
+    1       0  1725  100.0%    1.5905      0.0088</code></pre>
+    <p>
+      At the bandwidths validation chose, the next step is carried entirely by one transition: the move the trajectory made
+      at time index 1725. The correction is about 0.5% of the replay. Here FreeFM is replaying a single past moment. Widening the
+      bridges to $\sigma_{\min}=\sigma=0.1$ changes the mechanism:
+    </p>
+    <figure>
+      <a href="figures/lab_explain_wide.png"><img src="figures/lab_explain_wide.png" alt="Four panels: attention on the top transitions over flow time, effective number of transitions, replay and correction magnitudes, and the contributing transitions in state space." loading="lazy" width="1210" height="880"></a>
+      <figcaption><strong>Inside one forecast step</strong> at $\sigma_{\min}=\sigma=0.1$. Attention is spread over past moments
+      far apart in time (time indices 818, 3396, 1725, …). About 13 to 17 transitions are in play, most mid-path, and 79 contribute
+      to the step. The correction vanishes at $t=\tfrac12$, where $G_t$ changes sign, and is largest at the ends. Bottom right: the
+      contributing transitions (coloured) sit around the particles in state space.</figcaption>
+    </figure>
+    <details>
+      <summary>The same step at the validated bandwidths ($\sigma_{\min}=\sigma=0.01$)</summary>
+      <figure>
+        <img src="figures/lab_explain.png" alt="The same four panels at small bandwidths: one transition takes all the attention." loading="lazy" width="1210" height="880">
+        <figcaption>One transition takes all the attention for the whole flow ($1/\sum\alpha^2 \approx 1$): nearest-neighbour replay.</figcaption>
+      </figure>
+    </details>
+
+    <h3 id="lab-sweep">Map memorization and generalization</h3>
+<pre><code># grids over sigma_min and sigma, scored on the end of train
+out = sweep_bandwidths(res["train"])</code></pre>
+    <figure>
+      <a href="figures/lab_sweep.png"><img src="figures/lab_sweep.png" alt="Four heatmaps over sigma_min and sigma: validation CRPS, effective transitions, share of velocity from the correction, and novelty." loading="lazy" width="1210" height="880"></a>
+      <figcaption><strong>One map, four views.</strong> For each $(\sigma_{\min}, \sigma)$: one-step validation CRPS; the
+      effective number of transitions; the share of the velocity carried by the correction; and <em>novelty</em>, the distance
+      from each one-step sample to the nearest stored successor in units of the bank's typical spacing. Novelty near or below 1
+      means the sample lands on a stored state.</figcaption>
+    </figure>
+    <ul>
+      <li><strong>Bottom left</strong> (small $\sigma_{\min}$, $\sigma=0$): one transition in play, zero correction, samples within
+        half a spacing of a stored state. This is replay. On this clean, densely sampled trajectory it also has the best one-step
+        CRPS, so memorization is optimal for one-step accuracy.</li>
+      <li><strong>Up the $\sigma_{\min}$ axis</strong>: more transitions blend (18 at 0.1, about 130 at 0.3), samples move away from
+        stored states, and one-step CRPS degrades by smoothing.</li>
+      <li><strong>Along the $\sigma$ axis</strong>: the score correction grows from exactly zero to about a third of the velocity.
+        It is the only mechanism beyond soft replay.</li>
+      <li><strong>Bottom right</strong> ($\sigma_{\min}=0.003$, $\sigma=0.3$): stiffness. $G_t$ scales like
+        $\sigma^2/\sigma_{\min}^2$ near the ends, 20 Euler steps overshoot, and novelty jumps to 65. Raise
+        <code>ode_steps</code> there.</li>
+    </ul>
+
+    <h3 id="lab-neural">Compare with a trained neural FM model</h3>
+<pre><code># trains a small MLP on the same objective (about 15 s on a CPU)
+cmp = compare_neural_fm(res["model"], res["test"])</code></pre>
+    <p>
+      <code>compare_neural_fm</code> trains a small network $v_\theta$ (two hidden layers of 128 units, in NumPy) on the conditional
+      flow matching loss over exactly the same bridges. $\hat v$ is the exact minimizer of that loss, so the gap between them is
+      precisely what the network does not reproduce.
+    </p>
+    <figure>
+      <a href="figures/lab_neural.png"><img src="figures/lab_neural.png" alt="Left: relative gap between the neural and closed-form velocities over flow time, on and off the data. Right: forecasts of both against the truth." loading="lazy" width="1364" height="418"></a>
+      <figcaption><strong>Same objective, two forecasters.</strong> Left: the relative velocity gap on the bridges (where the loss
+      has data) and off them. Right: both forecasts on the held-out window, from the same starting state with the same number of particles and the same integrator.</figcaption>
+    </figure>
+    <ul>
+      <li><strong>On the bridges</strong> the network matches $\hat v$ to within 2–7%. The fit is best mid-path, where $\hat v$ is smoothest,
+        and worst near the ends, where attention is sharpest.</li>
+      <li><strong>Off the data</strong> the two differ by 17–80%. The objective says nothing about these points, so the network's own
+        inductive bias, smooth interpolation, takes over.</li>
+      <li><strong>Rollouts leave the bridges</strong>, so behaviour off the data decides multi-step forecasts. Here the network forecasts
+        better: MSE 0.04 against 1.70 in this window. It also won in 8 of the 9 windows we tried on this trajectory (median MSE 0.08
+        against 4.3), and widening FreeFM's bandwidths did not close the gap. On one clean, densely sampled trajectory, smooth
+        interpolation between stored transitions beats retrieval. On the paper's 135-system benchmark, with 20 trajectories per
+        system, FreeFM came out ahead on average <a class="cite-ref" href="#ref-1">[1]</a>.</li>
+    </ul>
+    <div class="key-idea">
+      <p><strong>Key insight:</strong> the empirical objective pins down the velocity only where the bridges put data. What a trained
+      model does elsewhere is decided by its architecture and training, not by the objective. That off-data behaviour can help or
+      hurt forecasting depending on the data regime. The lab lets you measure it on your own data.</p>
+    </div>
+
+    <!-- 10 -->
+    <h2 id="notes"><span class="num">10.</span>Practical notes</h2>
+    <ul>
+      <li>Use dense attention (<code>topk=None</code>) for small banks; it is the exact closed-form field.</li>
+      <li>Use a finite <code>topk</code> for large banks; larger $k$, more ODE steps and RK4 are smoother but slower.</li>
+      <li>Select $(\sigma_{\min}, \sigma)$ on held-out trajectories, or on a later segment of the same path, using CRPS.</li>
+      <li>For noisy systems, inject fresh uncertainty at every autoregressive step.</li>
+      <li>On chaotic systems, compare attractors and autocorrelations, not just pointwise error.</li>
+      <li>One-step validation can favour near-replay on clean, densely sampled data. Check multi-step rollouts too.</li>
+    </ul>
+
+    <h2 id="forward">Looking forward</h2>
+    <p>
+      FreeFM is best understood as a <strong>memory-based flow matching forecaster</strong>: it swaps parametric learning for local
+      transition retrieval, shaped by the probability path. That makes it simple, interpretable and training-free, but only as good as
+      its memory. It also gives neural FM models a precise reference point: a trained network is a smooth, compressed surrogate of this
+      nonparametric field. Understanding where the two differ, through extrapolation, compression and generalization beyond the
+      memory bank, is a natural next step for sequence models built on flow matching.
+    </p>
+    <p class="blog-meta">
+      The animations and the coverage figure were made for this post with a short NumPy re-implementation of FreeFM (the code above, using
+      the same formulas as the reference code) on freshly simulated data. The lab figures in Section 9 were produced by
+      <a href="freefm_lab.py" download>freefm_lab.py</a> itself. The numbers in Section 7 and the remaining figures come from the tutorial notebook.
+    </p>
+
+    <!-- Citation -->
+    <h2 id="citation">Citation</h2>
+    <p>If you find this useful, please cite the paper:</p>
+<pre><code>@article{lim2026flow,
+  title   = {Is Flow Matching Just Trajectory Replay for Sequential Data?},
+  author  = {Lim, Soon Hoe and Lin, Shizheng and Mahoney, Michael W and
+             Erichson, N Benjamin},
+  journal = {arXiv preprint arXiv:2602.08318},
+  year    = {2026}
+}</code></pre>
+
+    <h2 id="references">References</h2>
+    <ol class="refs">
+      <li id="ref-1">S. H. Lim, S. Lin, M. W. Mahoney, N. B. Erichson. <em>Is Flow Matching Just Trajectory Replay for Sequential Data?</em>
+        <a href="https://arxiv.org/abs/2602.08318">arXiv:2602.08318</a>, 2026. Code: <a href="https://github.com/shoelim/FreeFM">github.com/shoelim/FreeFM</a>.</li>
+      <li id="ref-2">Y. Lipman, R. T. Q. Chen, H. Ben-Hamu, M. Nickel, M. Le. <em>Flow Matching for Generative Modeling.</em>
+        <a href="https://arxiv.org/abs/2210.02747">arXiv:2210.02747</a>, ICLR 2023.</li>
+    </ol>
+
+  </main>
+</div>
+
+<footer class="site-footer">&copy; 2026 Soon Hoe Lim. &nbsp;·&nbsp; <a href="/">Home</a> &nbsp;·&nbsp; <a href="/projects/">Projects</a></footer>
+
+</body>
+</html>
+{% endraw %}
