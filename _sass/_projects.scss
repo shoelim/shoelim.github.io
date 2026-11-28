@@ -4,6 +4,17 @@
    (title, authors + venue, short description, tags and link buttons).
    ========================================================================== */
 
+/* Dark-display colours. The same values live in _display.scss; `!default` lets this
+   file compile on its own and defers to _display.scss when that is imported first. */
+$dk-bg         : #1b1d20 !default;
+$dk-surface    : #25282c !default;
+$dk-surface-2  : #30343a !default;
+$dk-text       : #d5d8db !default;
+$dk-muted      : #9ba2a8 !default;
+$dk-border     : #3b4046 !default;
+$dk-nav        : #b4bac0 !default;
+$dk-link       : #6ec6e2 !default;
+
 .projects__intro {
   color: mix(#fff, $text-color, 25%);
   font-size: $type-size-5;
@@ -72,12 +83,77 @@
 }
 
 .project {
-  padding: 1.1em 0;
+  display: -ms-grid;
+  display: grid;
+  grid-template-columns: 1fr;
+  grid-gap: 0.9em;
+  padding: 1.25em 0;
   border-bottom: 1px solid $border-color;
 
   &:last-child {
     border-bottom: 0;
   }
+
+  @include breakpoint($medium) {
+    grid-template-columns: 200px 1fr;
+    grid-gap: 1.5em;
+    -webkit-box-align: start;
+        -ms-flex-align: start;
+            align-items: start;
+  }
+}
+
+/* teaser: image (PNG/GIF) or a placeholder tile with a short label */
+.project__thumb {
+  display: block;
+  overflow: hidden;
+  margin-top: 0.3em;
+  border: 1px solid $border-color;
+  border-radius: 6px;
+  background: #fff;
+  aspect-ratio: 2 / 1;
+  text-decoration: none;
+
+  img {
+    display: block;
+    width: 100%;
+    height: 100%;
+    -o-object-fit: contain;
+       object-fit: contain;
+  }
+}
+
+/* placeholder tiles carry only a label, so phones skip them; real images still show */
+.project__thumb--placeholder {
+  display: none;
+
+  @include breakpoint($medium) {
+    display: -webkit-box;
+    display: -ms-flexbox;
+    display: flex;
+  }
+
+  -webkit-box-align: center;
+      -ms-flex-align: center;
+          align-items: center;
+  -webkit-box-pack: center;
+      -ms-flex-pack: center;
+          justify-content: center;
+  background: linear-gradient(135deg, $lighter-gray 0%, mix(#fff, $primary-color, 72%) 100%);
+
+  span {
+    padding: 0 0.5em;
+    color: $dark-gray;
+    font-family: $sans-serif-narrow;
+    font-size: $type-size-4;
+    font-weight: bold;
+    letter-spacing: 0.02em;
+    text-align: center;
+  }
+}
+
+.page__content .project__desc strong:first-child {
+  color: $dark-gray;
 }
 
 .page__content .project__title {
@@ -196,6 +272,22 @@
       &:last-child {
         border-bottom: 0;
       }
+    }
+
+    .project__thumb {
+      border-color: $dk-border;
+    }
+
+    .project__thumb--placeholder {
+      background: linear-gradient(135deg, $dk-surface 0%, $dk-surface-2 100%);
+
+      span {
+        color: $dk-text;
+      }
+    }
+
+    .page__content .project__desc strong:first-child {
+      color: #fff;
     }
 
     .page__content .project__title a {

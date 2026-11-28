@@ -6,33 +6,43 @@ author_profile: true
 
 {% include base_path %}
 {% assign projects = site.data.projects %}
+{% comment %} Show this year's and last year's projects only (by build date). {% endcomment %}
+{% assign this_year = site.time | date: "%Y" | plus: 0 %}
+{% assign first_year = this_year | minus: 1 %}
+{% assign shown_tags = "" | split: "" %}
+{% for p in projects.items %}{% if p.year >= first_year %}{% assign shown_tags = shown_tags | concat: p.tags %}{% endif %}{% endfor %}
 
-<p class="projects__intro">Recent projects from our group, <a href="{{ base_path }}/dynamai/">Dynamai</a>. For a complete list of papers, see <a href="https://arxiv.org/a/lim_s_1.html">arXiv</a> or <a href="{{ site.author.googlescholar }}">Google Scholar</a>.</p>
+<p class="projects__intro">For a complete list of papers, see <a href="https://arxiv.org/a/lim_s_1.html">arXiv</a> or <a href="{{ site.author.googlescholar }}">Google Scholar</a>.</p>
 
 <div class="projects-filter" role="group" aria-label="Filter projects by topic">
   <span class="projects-filter__label">Filter</span>
   <button type="button" class="projects-filter__btn" data-filter="all" aria-pressed="true">All</button>
-  {% for f in projects.filters %}<button type="button" class="projects-filter__btn" data-filter="{{ f | slugify }}" aria-pressed="false">{{ f }}</button>
-  {% endfor %}
+  {% for f in projects.filters %}{% if shown_tags contains f %}<button type="button" class="projects-filter__btn" data-filter="{{ f | slugify }}" aria-pressed="false">{{ f }}</button>
+  {% endif %}{% endfor %}
 </div>
 
 {% assign years = projects.items | map: "year" | uniq | sort | reverse %}
-{% for y in years %}
+{% for y in years %}{% if y >= first_year %}
 <section class="projects-year">
   <h2 class="projects-year__title">{{ y }}</h2>
   {% for p in projects.items %}{% if p.year == y %}
   <article class="project" data-tags="{% for t in p.tags %}{{ t | slugify }} {% endfor %}">
-    <h3 class="project__title"><a href="{{ p.url }}">{{ p.title }}</a></h3>
-    <p class="project__authors">{{ p.authors | replace: "Soon Hoe Lim", "<strong>Soon Hoe Lim</strong>" }}{% if p.venue %} <span class="project__venue">&middot; {{ p.venue }}</span>{% endif %}</p>
-    <div class="project__desc">{{ p.description | markdownify }}</div>
-    <div class="project__meta">
-      {% for t in p.tags %}<span class="project__tag">{{ t }}</span>{% endfor %}
-      {% for l in p.links %}<a class="project__link" href="{% if l.url contains '://' %}{{ l.url }}{% else %}{{ base_path }}{{ l.url }}{% endif %}">{{ l.label }}</a>{% endfor %}
+    <a class="project__thumb{% unless p.thumbnail %} project__thumb--placeholder{% endunless %}" href="{{ p.url }}" tabindex="-1" aria-hidden="true">
+      {% if p.thumbnail %}<img src="{% if p.thumbnail contains '://' %}{{ p.thumbnail }}{% else %}{{ base_path }}{{ p.thumbnail }}{% endif %}" alt="" loading="lazy">{% else %}<span>{{ p.teaser | default: "Project" }}</span>{% endif %}
+    </a>
+    <div class="project__body">
+      <h3 class="project__title"><a href="{{ p.url }}">{{ p.title }}</a></h3>
+      <p class="project__authors">{{ p.authors | replace: "Soon Hoe Lim", "<strong>Soon Hoe Lim</strong>" }}{% if p.venue %} <span class="project__venue">&middot; {{ p.venue }}</span>{% endif %}</p>
+      <div class="project__desc">{{ "**TL;DR:** " | append: p.description | markdownify }}</div>
+      <div class="project__meta">
+        {% for t in p.tags %}<span class="project__tag">{{ t }}</span>{% endfor %}
+        {% for l in p.links %}<a class="project__link" href="{% if l.url contains '://' %}{{ l.url }}{% else %}{{ base_path }}{{ l.url }}{% endif %}">{{ l.label }}</a>{% endfor %}
+      </div>
     </div>
   </article>
   {% endif %}{% endfor %}
 </section>
-{% endfor %}
+{% endif %}{% endfor %}
 
 <p class="projects-empty is-hidden">No projects with this tag yet.</p>
 

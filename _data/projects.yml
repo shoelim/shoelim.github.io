@@ -1,4 +1,4 @@
-# Projects shown on /projects/ (newest first; grouped by `year` on the page).
+# Papers and projects shown on /projects/ (newest first; grouped by `year` on the page).
 #
 # Fields
 #   title        (required)
@@ -8,7 +8,15 @@
 #   venue        optional, e.g. "ICLR 2025 (Spotlight)" or "Preprint"
 #   description  one or two sentences (Markdown allowed)
 #   tags         any of the names listed under `filters` below
-#   links        optional extra buttons, each with `label` and `url`
+#   thumbnail    optional teaser image (PNG or GIF), e.g. /images/projects/name.gif;
+#                put the file in images/projects/. About 2:1 (wide) looks best.
+#   teaser       short label shown on a placeholder tile when there's no thumbnail
+#   links        buttons under the entry, each with `label` and `url`
+#                (convention: arXiv first, then code, then anything else)
+#
+# The page shows only this year's and last year's entries (by build date);
+# older entries stay here and simply aren't displayed. Filter buttons with no
+# displayed entries are hidden automatically.
 #
 # `filters` sets which tag buttons appear at the top of the page, and in what order.
 
@@ -17,8 +25,13 @@ filters:
   - Sampling
   - Forecasting
   - Sequence Models
+  - Robustness
+  - Optimization
   - Scientific ML
   - Optimal Transport
+  - Multiscale SDEs
+  - Statistical Physics
+  - Quantum
   - Theory
 
 items:
@@ -26,6 +39,7 @@ items:
     url: https://arxiv.org/abs/2610.41269
     authors: "Soon Hoe Lim, Aditi Gupta, Michael W. Mahoney, N. Benjamin Erichson"
     year: 2026
+    thumbnail: /images/projects/recouple.png
     venue: Preprint
     description: >-
       ReCouple post-trains flow matching models without rollouts by pairing source and target
@@ -35,11 +49,14 @@ items:
     links:
       - label: arXiv
         url: https://arxiv.org/abs/2610.41269
+      - label: code
+        url: https://github.com/shoelim/recouple
 
   - title: "AREX: Affine-Residual Exponential Integrator for Few-Step Sampling in Flow Matching"
     url: https://arxiv.org/abs/2610.03483
     authors: "Shizheng Lin, Soon Hoe Lim, N. Benjamin Erichson"
     year: 2026
+    thumbnail: /images/projects/arex.png
     venue: Preprint
     description: >-
       A training-free sampler for pretrained flow matching models: the affine part of the dynamics
@@ -48,11 +65,14 @@ items:
     links:
       - label: arXiv
         url: https://arxiv.org/abs/2610.03483
+      - label: code
+        url: https://github.com/dynamai/AREX
 
   - title: "Variational Streaming Flow: Probabilistic Forecasting in Physical Time"
     url: https://arxiv.org/abs/2610.00976
     authors: "Hans Hao-Hsun Hsu, Minseon Gwak, Soon Hoe Lim, Pan Li, N. Benjamin Erichson"
     year: 2026
+    thumbnail: /images/projects/vsf.png
     venue: Preprint
     description: >-
       Extends Streaming Flow from single deterministic forecasts to probabilistic ones by learning
@@ -61,11 +81,14 @@ items:
     links:
       - label: arXiv
         url: https://arxiv.org/abs/2610.00976
+      - label: code
+        url: https://github.com/hans66hsu/VSF-forecasting
 
   - title: "Sharpen Your Flow: Sharpness-Aware Sampling for Flow Matching"
     url: https://arxiv.org/abs/2605.11547
     authors: "Aditi Gupta, Soon Hoe Lim, Annan Yu, N. Benjamin Erichson"
     year: 2026
+    thumbnail: /images/projects/sharpeuler.png
     venue: Preprint
     description: >-
       SharpEuler turns an offline estimate of where the velocity field changes fastest into a
@@ -74,11 +97,14 @@ items:
     links:
       - label: arXiv
         url: https://arxiv.org/abs/2605.11547
+      - label: code
+        url: https://github.com/dynamai/SharpEuler
 
   - title: "Is Flow Matching Just Trajectory Replay for Sequential Data?"
     url: https://arxiv.org/abs/2602.08318
     authors: "Soon Hoe Lim, Shizheng Lin, Michael W. Mahoney, N. Benjamin Erichson"
     year: 2026
+    thumbnail: /images/projects/freefm.png
     venue: Preprint
     description: >-
       Derives the optimal velocity field that empirical flow matching learns on sequential data,
@@ -87,13 +113,16 @@ items:
     links:
       - label: arXiv
         url: https://arxiv.org/abs/2602.08318
-      - label: FreeFM tutorial
+      - label: code
+        url: https://github.com/dynamai/FreeFM
+      - label: blogpost
         url: /freeFMblog/
 
-  - title: "A Kinetic Energy Perspective of Flow Matching"
+  - title: "A Kinetic-Energy Perspective of Flow Matching"
     url: https://arxiv.org/abs/2602.07928
-    authors: "Ziyun Li, Huancheng Hu, Soon Hoe Lim, Xuyu Li, Fei Gao, Enmao Diao, Zezhen Ding, Michalis Vazirgiannis, Henrik Bostrom"
+    authors: "Ziyun Li, Huancheng Hu, Soon Hoe Lim, Xuyu Li, Fei Gao, Enmao Diao, Zezhen Ding, Michalis Vazirgiannis, Henrik Boström"
     year: 2026
+    thumbnail: /images/projects/kinetic-energy.png
     venue: ICML 2026 (Spotlight)
     description: >-
       Introduces Kinetic Path Energy, a per-sample measure of effort along a generation
@@ -108,6 +137,7 @@ items:
     url: https://arxiv.org/abs/2512.16768
     authors: "Soon Hoe Lim"
     year: 2025
+    thumbnail: /images/projects/hidden-biases.gif
     venue: Preprint
     description: >-
       Studies flow matching through finite-sample estimation and identifies the biases this
@@ -116,11 +146,30 @@ items:
     links:
       - label: arXiv
         url: https://arxiv.org/abs/2512.16768
+      - label: code
+        url: https://github.com/dynamai/hiddenbias_EFM
+
+  - title: "EnfoPath: Energy-Informed Analysis of Generative Trajectories in Flow Matching"
+    url: https://arxiv.org/abs/2511.19087
+    authors: "Ziyun Li, Ben Dai, Huancheng Hu, Henrik Boström, Soon Hoe Lim"
+    year: 2025
+    thumbnail: /images/projects/enfopath.png
+    venue: EurIPS 2025 Workshop on Principles of Generative Modeling
+    description: >-
+      Measures the kinetic energy along each flow matching sampling path and finds that
+      higher-energy paths tend to produce more distinctive samples from sparser regions of the data.
+    tags: [Flow Matching]
+    links:
+      - label: arXiv
+        url: https://arxiv.org/abs/2511.19087
+      - label: code
+        url: https://github.com/ziyunli-2023/EnfoPath-FM
 
   - title: "Elucidating the Design Choice of Probability Paths in Flow Matching for Forecasting"
     url: https://arxiv.org/abs/2410.03229
     authors: "Soon Hoe Lim, Yijin Wang, Annan Yu, Emma Hart, Michael W. Mahoney, Xiaoye S. Li, N. Benjamin Erichson"
     year: 2025
+    thumbnail: /images/projects/probability-paths.gif
     venue: TMLR 2025
     description: >-
       Shows that the choice of probability path strongly affects flow matching forecasts of
@@ -129,11 +178,14 @@ items:
     links:
       - label: arXiv
         url: https://arxiv.org/abs/2410.03229
+      - label: code
+        url: https://github.com/dynamai/FM_forecasting
 
   - title: "FLEX: A Backbone for Diffusion-Based Modeling of Spatio-temporal Physical Systems"
     url: https://arxiv.org/abs/2505.17351
     authors: "N. Benjamin Erichson, Vinicius Mikuni, Dongwei Lyu, Yang Gao, Omri Azencot, Soon Hoe Lim, Michael W. Mahoney"
     year: 2025
+    thumbnail: /images/projects/flex.png
     venue: Preprint
     description: >-
       A diffusion backbone for physical simulations that works on residuals and pairs a latent
@@ -147,21 +199,23 @@ items:
     url: https://openreview.net/forum?id=wkHcXDv7cv
     authors: "Annan Yu, Dongwei Lyu, Soon Hoe Lim, Michael W. Mahoney, N. Benjamin Erichson"
     year: 2025
+    thumbnail: /images/projects/frequency-bias.png
     venue: ICLR 2025 (Spotlight)
     description: >-
       Shows that state space models are biased toward low frequencies from initialization, and
       gives two ways to tune that bias, improving results on long-range sequence tasks.
     tags: [Sequence Models, Theory]
     links:
-      - label: OpenReview
-        url: https://openreview.net/forum?id=wkHcXDv7cv
       - label: arXiv
         url: https://arxiv.org/abs/2410.02035
+      - label: OpenReview
+        url: https://openreview.net/forum?id=wkHcXDv7cv
 
   - title: "Gated Recurrent Neural Networks with Weighted Time-Delay Feedback"
     url: https://arxiv.org/abs/2212.00228
     authors: "N. Benjamin Erichson, Soon Hoe Lim, Michael W. Mahoney"
     year: 2025
+    thumbnail: /images/projects/tau-gru.png
     venue: AISTATS 2025
     description: >-
       τ-GRU adds weighted time-delay feedback to a gated recurrent unit, derived from a
@@ -170,3 +224,226 @@ items:
     links:
       - label: arXiv
         url: https://arxiv.org/abs/2212.00228
+
+  - title: "Stochastic Processes: From Classical to Quantum"
+    url: https://arxiv.org/abs/2407.04005
+    authors: "Soon Hoe Lim"
+    year: 2024
+    venue: Lecture notes
+    description: >-
+      Introductory notes connecting classical stochastic processes to quantum probability,
+      building up quantum stochastic calculus and applying it to open quantum systems.
+    tags: [Quantum, Statistical Physics]
+    links:
+      - label: arXiv
+        url: https://arxiv.org/abs/2407.04005
+      - label: PDF
+        url: /notes/Stochastic_Processes_From_Classical_to_Quantum.pdf
+
+  - title: "Chaotic Regularization and Heavy-Tailed Limits for Deterministic Gradient Descent"
+    url: https://proceedings.neurips.cc/paper_files/paper/2022/hash/a9a238a00f7e885389fc02d65fb00994-Abstract-Conference.html
+    authors: "Soon Hoe Lim, Yijun Wan, Umut Şimşekli"
+    year: 2022
+    venue: NeurIPS 2022
+    description: >-
+      Perturbs gradient descent with chaotic dynamics and shows that it approaches a heavy-tailed
+      SDE in the small-step limit, giving generalization bounds and an implicit Hessian penalty.
+    tags: [Optimization, Multiscale SDEs, Theory]
+    links:
+      - label: Paper
+        url: https://proceedings.neurips.cc/paper_files/paper/2022/hash/a9a238a00f7e885389fc02d65fb00994-Abstract-Conference.html
+      - label: arXiv
+        url: https://arxiv.org/abs/2205.11361
+
+  - title: "Noisy Feature Mixup"
+    url: https://openreview.net/forum?id=vJb4I2ANmy
+    authors: "Soon Hoe Lim, N. Benjamin Erichson, Francisco Utrera, Winnie Xu, Michael W. Mahoney"
+    year: 2022
+    venue: ICLR 2022
+    description: >-
+      A low-cost data augmentation that mixes inputs and hidden features with added noise,
+      extending mixup and manifold mixup to give smoother decision boundaries and better robustness.
+    tags: [Robustness]
+    links:
+      - label: OpenReview
+        url: https://openreview.net/forum?id=vJb4I2ANmy
+      - label: arXiv
+        url: https://arxiv.org/abs/2110.02180
+
+  - title: "NoisyMix: Boosting Model Robustness to Common Corruptions"
+    url: https://arxiv.org/abs/2202.01263
+    authors: "N. Benjamin Erichson, Soon Hoe Lim, Winnie Xu, Francisco Utrera, Ziang Cao, Michael W. Mahoney"
+    year: 2022
+    venue: Preprint
+    description: >-
+      Combines noisy augmentations in input and feature space to make networks more robust to
+      corruptions and domain shifts while keeping accuracy and calibration.
+    tags: [Robustness]
+    links:
+      - label: arXiv
+        url: https://arxiv.org/abs/2202.01263
+
+  - title: "Noisy Recurrent Neural Networks"
+    url: https://proceedings.neurips.cc/paper/2021/hash/29301521774ff3cbd26652b2d5c95996-Abstract.html
+    authors: "Soon Hoe Lim, N. Benjamin Erichson, Liam Hodgkinson, Michael W. Mahoney"
+    year: 2021
+    venue: NeurIPS 2021
+    description: >-
+      Shows that noise injected into RNN hidden states acts as an implicit regularizer, favouring
+      flatter minima, more stable dynamics, larger margins and robustness to input perturbations.
+    tags: [Sequence Models, Robustness, Theory]
+    links:
+      - label: Paper
+        url: https://proceedings.neurips.cc/paper/2021/hash/29301521774ff3cbd26652b2d5c95996-Abstract.html
+      - label: arXiv
+        url: https://arxiv.org/abs/2102.04877
+
+  - title: "Understanding Recurrent Neural Networks Using Nonequilibrium Response Theory"
+    url: https://jmlr.org/papers/v22/20-620.html
+    authors: "Soon Hoe Lim"
+    year: 2021
+    venue: Journal of Machine Learning Research
+    description: >-
+      Uses nonequilibrium response theory to explain how continuous-time stochastic RNNs process
+      inputs, and shows that RNNs with fixed hidden weights behave like kernel machines.
+    tags: [Sequence Models, Statistical Physics, Theory]
+    links:
+      - label: Paper
+        url: https://jmlr.org/papers/v22/20-620.html
+      - label: arXiv
+        url: https://arxiv.org/abs/2006.11052
+
+  - title: "Anomalous Thermodynamics in Homogenized Generalized Langevin Systems"
+    url: https://iopscience.iop.org/article/10.1088/1751-8121/abea64
+    authors: "Soon Hoe Lim"
+    year: 2021
+    venue: "Journal of Physics A: Mathematical and Theoretical"
+    description: >-
+      Studies heat and work in multidimensional generalized Langevin systems in the small
+      time-scale limit, where the homogenized description needs an "area anomaly" correction.
+    tags: [Multiscale SDEs, Statistical Physics]
+    links:
+      - label: Paper
+        url: https://iopscience.iop.org/article/10.1088/1751-8121/abea64
+      - label: arXiv
+        url: https://arxiv.org/abs/1911.07836
+
+  - title: "Predicting Critical Transitions in Multiscale Dynamical Systems Using Reservoir Computing"
+    url: https://aip.scitation.org/doi/10.1063/5.0023764
+    authors: "Soon Hoe Lim, Ludovico Theo Giorgini, Woosok Moon, J.S. Wettlaufer"
+    year: 2020
+    venue: "Chaos: An Interdisciplinary Journal of Nonlinear Science"
+    description: >-
+      Uses reservoir computing to forecast rare, sudden transitions in slow-fast systems several
+      steps ahead, and probes the method's limits on systems of increasing dimension.
+    tags: [Forecasting, Scientific ML, Multiscale SDEs]
+    links:
+      - label: Paper
+        url: https://aip.scitation.org/doi/10.1063/5.0023764
+      - label: arXiv
+        url: https://arxiv.org/abs/1908.03771
+
+  - title: "Precursors to Rare Events in Stochastic Resonance"
+    url: https://iopscience.iop.org/article/10.1209/0295-5075/129/40003
+    authors: "Ludovico Theo Giorgini, Soon Hoe Lim, Woosok Moon, J.S. Wettlaufer"
+    year: 2020
+    venue: "EPL (Editor's Choice)"
+    description: >-
+      Finds the most probable path a noise-driven particle takes before switching between stable
+      states, showing that noise building up along it gives early warning of the jump.
+    tags: [Statistical Physics]
+    links:
+      - label: Paper
+        url: https://iopscience.iop.org/article/10.1209/0295-5075/129/40003
+      - label: arXiv
+        url: https://arxiv.org/abs/1906.10469
+
+  - title: "Homogenization for Generalized Langevin Equations with Applications to Anomalous Diffusion"
+    url: https://link.springer.com/article/10.1007/s00023-020-00889-2
+    authors: "Soon Hoe Lim, Jan Wehr, Maciej Lewenstein"
+    year: 2020
+    venue: Annales Henri Poincaré
+    description: >-
+      Proves a homogenization theorem for multiscale generalized Langevin equations: as inertia
+      and memory vanish, the slow motion gains extra drift and non-Markovian noise.
+    tags: [Multiscale SDEs, Theory]
+    links:
+      - label: Paper
+        url: https://link.springer.com/article/10.1007/s00023-020-00889-2
+      - label: arXiv
+        url: https://arxiv.org/abs/1902.06496
+
+  - title: "Functionals in Stochastic Thermodynamics: How to Interpret Stochastic Integrals"
+    url: https://iopscience.iop.org/article/10.1088/1742-5468/ab3111
+    authors: "Stefano Bo, Soon Hoe Lim, Ralf Eichhorn"
+    year: 2019
+    venue: "Journal of Statistical Mechanics: Theory and Experiment"
+    description: >-
+      Analyzes how the choice of stochastic integral affects trajectory-level heat and work in
+      Langevin systems, and supports interpreting them as Stratonovich integrals.
+    tags: [Statistical Physics]
+    links:
+      - label: Paper
+        url: https://iopscience.iop.org/article/10.1088/1742-5468/ab3111
+      - label: arXiv
+        url: https://arxiv.org/abs/1907.07361
+
+  - title: "Homogenization for a Class of Generalized Langevin Equations with an Application to Thermophoresis"
+    url: https://link.springer.com/article/10.1007/s10955-018-2192-9
+    authors: "Soon Hoe Lim, Jan Wehr"
+    year: 2018
+    venue: Journal of Statistical Physics
+    description: >-
+      Shows that for generalized Langevin equations with state-dependent coefficients, the
+      position converges to a limit with noise-induced drift, applied to thermophoresis.
+    tags: [Multiscale SDEs, Statistical Physics]
+    links:
+      - label: Paper
+        url: https://link.springer.com/article/10.1007/s10955-018-2192-9
+      - label: arXiv
+        url: https://arxiv.org/abs/1704.00134
+
+  - title: "On the Small Mass Limit of Quantum Brownian Motion with Inhomogeneous Damping and Diffusion"
+    url: https://link.springer.com/article/10.1007/s10955-017-1907-7
+    authors: "Soon Hoe Lim, Jan Wehr, Aniello Lampo, Miguel Ángel García-March, Maciej Lewenstein"
+    year: 2018
+    venue: Journal of Statistical Physics
+    description: >-
+      For a quantum Brownian particle with position-dependent friction and noise, derives the
+      small-mass limit, which gains drift terms including some with no classical counterpart.
+    tags: [Multiscale SDEs, Quantum]
+    links:
+      - label: Paper
+        url: https://link.springer.com/article/10.1007/s10955-017-1907-7
+      - label: arXiv
+        url: https://arxiv.org/abs/1708.03685
+
+  - title: "Bose Polaron as an Instance of Quantum Brownian Motion"
+    url: https://quantum-journal.org/papers/q-2017-09-27-30/
+    authors: "Aniello Lampo, Soon Hoe Lim, Miguel Ángel García-March, Maciej Lewenstein"
+    year: 2017
+    venue: Quantum
+    description: >-
+      Models an impurity moving through a Bose-Einstein condensate as an open quantum system and
+      derives its equation of motion, including memory effects and noise.
+    tags: [Quantum, Statistical Physics]
+    links:
+      - label: Paper
+        url: https://quantum-journal.org/papers/q-2017-09-27-30/
+      - label: arXiv
+        url: https://arxiv.org/abs/1704.07623
+
+  - title: "A Lindblad Model of Quantum Brownian Motion"
+    url: http://journals.aps.org/pra/abstract/10.1103/PhysRevA.94.042123
+    authors: "Aniello Lampo, Soon Hoe Lim, Jan Wehr, Pietro Massignan, Maciej Lewenstein"
+    year: 2016
+    venue: Physical Review A
+    description: >-
+      A Lindblad-form quantum Brownian motion model that avoids the unphysical low-temperature
+      behaviour of the Born-Markov approach, with an analysis of its steady states.
+    tags: [Quantum]
+    links:
+      - label: Paper
+        url: http://journals.aps.org/pra/abstract/10.1103/PhysRevA.94.042123
+      - label: arXiv
+        url: https://arxiv.org/abs/1604.06033
