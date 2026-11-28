@@ -1,4 +1,4 @@
-/* FreeFM blog post behaviour.
+/* Shared behaviour for the blog posts (freeFMblog, hiddenbiasblog).
    - Bright/Dark switch: same localStorage key ("display") as the rest of the site, Dark by default.
      The initial theme is applied by an inline script in the page <head> to avoid a flash.
    - Contents: highlights the section currently on screen.

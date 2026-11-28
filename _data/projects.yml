@@ -148,6 +148,8 @@ items:
         url: https://arxiv.org/abs/2512.16768
       - label: code
         url: https://github.com/dynamai/hiddenbias_EFM
+      - label: blogpost
+        url: /hiddenbiasblog/
 
   - title: "EnfoPath: Energy-Informed Analysis of Generative Trajectories in Flow Matching"
     url: https://arxiv.org/abs/2511.19087
