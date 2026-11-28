@@ -83,6 +83,8 @@ items:
         url: https://arxiv.org/abs/2610.00976
       - label: code
         url: https://github.com/hans66hsu/VSF-forecasting
+      - label: blogpost
+        url: https://hans66hsu.github.io/vsf_project/
 
   - title: "Sharpen Your Flow: Sharpness-Aware Sampling for Flow Matching"
     url: https://arxiv.org/abs/2605.11547
