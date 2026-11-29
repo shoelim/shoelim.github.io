@@ -3,7 +3,6 @@ title: "Services"
 permalink: /services/
 author_profile: true
 ---
-
 ## Organizational & Commitee Service
 - Co-organizer, [2nd Workshop on Principles of Generative Modeling (PriGM)](https://sites.google.com/view/prigmneurips2026/home), [NeurIPS 2026](https://neurips.cc/), Paris, December 2026
 - Co-organizer, [Mathematical Statistics Seminar](https://www.kth.se/en/2.80766/2.82508/math/kalender/matstat), Department of Mathematics, KTH Royal Institute of Technology, 2025-present

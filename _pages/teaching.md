@@ -3,7 +3,6 @@ title: "Teaching"
 permalink: /teaching/
 author_profile: true
 ---
-
 ## Master’s Courses at KTH Royal Institute of Technology, Department of Mathematics
 - SF290X – Degree Project in Mathematical Statistics. Autumn 2024, Spring 2025, Spring 2026, Autumn 2026
 - SF2935 – Modern Methods of Statistical Learning. Autumn 2025
