@@ -2,6 +2,7 @@
    Standardize -> delay-embed -> choose (sigma_min, sigma) by one-step CRPS on the last 20% of train ->
    rebuild the memory bank from all of train -> roll out a particle ensemble with the closed-form velocity
      v(t, z) = sum_j alpha_j(t, z) [Delta_j + G_t (z - m_t^j)],  alpha = softmax(-|z - m_t^j|^2 / 2 c_t^2).
+   Bandwidths: best one-step CRPS among those whose short multi-step rollout stays bounded (pickStable).
    Attention is exact (dense); weights below exp(-50) of the largest are skipped. */
 'use strict';
 
@@ -109,6 +110,32 @@ function quantile(sorted, q) {
   return sorted[lo] + (sorted[hi] - sorted[lo]) * (pos - lo);
 }
 
+/* Among the bandwidth pairs, best one-step score first, take the first whose multi-step forecast stays bounded:
+   a short rollout (up to 50 steps, 8 particles) from the end of the fitting rows must stay within twice the most
+   extreme standardized value seen in train.txt (and at least 8 standard deviations). A small sigma_min with a large sigma can score well on one step and still blow up
+   when steps compound. */
+function pickStable(sel, y, d, mu, sd, L, s, nFit, H, steps, seed, progress) {
+  var order = sel.scores.filter(function (x) { return isFinite(x.crps); }).sort(function (a, b) { return a.crps - b.crps; });
+  var e = embed(y, 0, nFit, d, mu, sd, L, s), start = e.E.subarray((e.N - 1) * e.D, e.N * e.D), K = Math.max(1, Math.min(H, 50));
+  var lim = 8, T = y.length / d, j, k;
+  for (j = 0; j < T; j++) for (k = 0; k < d; k++) lim = Math.max(lim, 2 * Math.abs((y[j * d + k] - mu[k]) / sd[k]));
+  for (var c = 0; c < order.length; c++) {
+    var ro = rolloutRaw(start, sel.fitBank, K, 8, order[c].sigmaMin, order[c].sigma, steps, seed + 500 + c), ok = true;
+    for (var i = 0; i < ro.length && ok; i++) if (!(Math.abs(ro[i]) <= lim)) ok = false;
+    if (ok) { order[c].stable = true; return order[c]; }
+    order[c].stable = false;
+    if (progress) progress({ phase: 'stability', done: c + 1, total: order.length });
+  }
+  throw new Error('Every bandwidth setting made the forecast blow up on the end of train.txt. Try fewer delays, or check the data for outliers.');
+}
+/* standardized rollout, for the stability check: returns all particle coordinates after each step */
+function rolloutRaw(start, bank, K, S, smin, sig, steps, seed) {
+  var D = bank.D, fr = makeRng(seed), z = new Float64Array(S * D), fb = new Float64Array(S * D), logit = new Float64Array(bank.M), out = new Float64Array(K * S * D), i, k;
+  for (i = 0; i < S; i++) for (k = 0; k < D; k++) z[i * D + k] = start[k] + smin * fr.normal();
+  for (var h = 0; h < K; h++) { flow(z, S, bank, smin, sig, steps, fb, logit); out.set(z, h * S * D); if (!isFinite(z[0])) break; }
+  return out;
+}
+
 /* ---------- the whole pipeline ---------- */
 function run(opt, progress) {
   var y = opt.train, T = opt.T, d = opt.d, L = opt.lags || 1, s = opt.lagStep || 1;
@@ -145,6 +172,8 @@ function run(opt, progress) {
     progress({ phase: 'select', done: done, total: total, sigmaMin: smin, sigma: sig });
   }
 
+  best = pickStable({ scores: scores, fitBank: fitBank }, y, d, mu, sd, L, s, nFit, H, steps, opt.seed || 0, progress);
+
   /* 2. full memory bank, particle rollout */
   var emb = embed(y, 0, T, d, mu, sd, L, s), bank = makeBank(emb);
   var fr = makeRng((opt.seed || 0) + 1000), z = new Float64Array(S * D), fb = new Float64Array(S * D);
@@ -166,8 +195,11 @@ function run(opt, progress) {
     if (opt.test) crpsSum += crps(raw, S, D, d, opt.test, hh * d);
     if (hh % 5 === 4 || hh === H - 1) progress({ phase: 'forecast', done: hh + 1, total: H });
   }
-  for (i = 0; i < H * d; i++) if (!isFinite(mean[i]) || !isFinite(q10[i]) || !isFinite(q90[i]))
-    throw new Error('The forecast diverged. Try more Euler steps per forecast step in Options, or check the data for outliers.');
+  for (i = 0; i < H * d; i++) {
+    var kk = i % d, lim = 50 * sd[kk];
+    if (!isFinite(mean[i]) || !isFinite(q10[i]) || !isFinite(q90[i]) || Math.abs(q10[i] - mu[kk]) > lim || Math.abs(q90[i] - mu[kk]) > lim)
+      throw new Error('The forecast diverged. Try fewer lags or more Euler steps per forecast step in Options, or check the data for outliers.');
+  }
   var res = { mean: mean, q10: q10, q90: q90, H: H, d: d, sigmaMin: best.sigmaMin, sigma: best.sigma,
               valCrps: best.crps, scores: scores, M: bank.M };
   if (opt.test) { res.mse = mse / (H * d); res.crps = crpsSum / H; }

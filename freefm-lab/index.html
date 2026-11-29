@@ -1,0 +1,168 @@
+---
+layout: null
+permalink: /freefm-lab/
+title: "FreeFM Lab: forecasts you can audit"
+---
+{% raw %}<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>FreeFM Lab: forecasts you can audit</title>
+  <meta name="description" content="Upload a time series and FreeFM forecasts it with a reliable uncertainty band, shows which moments of your own past data each prediction was built from, and checks when to trust it. Runs entirely in your browser.">
+  <meta name="author" content="Soon Hoe Lim">
+  <meta property="og:title" content="FreeFM Lab: forecasts you can audit">
+  <meta property="og:description" content="Training-free probabilistic forecasting in your browser, with the evidence behind every prediction.">
+  <meta property="og:image" content="https://shoelim.github.io/freefm-lab/icons/og.png">
+  <meta name="theme-color" content="#1b1d20">
+  <link rel="manifest" href="manifest.json">
+  <link rel="icon" type="image/png" sizes="192x192" href="icons/icon-192.png">
+  <link rel="apple-touch-icon" href="icons/apple-touch-icon.png">
+  <script>
+    var mode = 'dark';
+    try {
+      if (localStorage.getItem('display') === 'bright') {
+        mode = 'bright';
+      }
+    } catch (e) {}
+    if (mode === 'dark') {
+      document.documentElement.setAttribute('data-theme', 'dark');
+    }
+  </script>
+  <link rel="stylesheet" href="app.css">
+  <script defer src="app.js"></script>
+</head>
+<body>
+<header class="top">
+  <a class="brand" href="#start"><b>FreeFM Lab</b><span>forecasts you can audit</span></a>
+  <nav class="tabs" aria-label="Views">
+    <a class="tab" href="#forecast" data-view="forecast">Forecast</a>
+    <a class="tab" href="#why" data-view="why">Why this forecast?</a>
+    <a class="tab" href="#trust" data-view="trust">Trust report</a>
+  </nav>
+  <div class="top-right">
+    <span class="device"><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke-width="2" aria-hidden="true"><rect x="4" y="11" width="16" height="10" rx="2"/><path d="M8 11V7a4 4 0 0 1 8 0v4"/></svg>Runs on your device</span>
+    <button type="button" class="theme-btn" id="theme-btn" aria-label="Switch to bright display">Bright</button>
+    <a href="/freeFMblog/">Blog post</a>
+    <a href="https://arxiv.org/abs/2602.08318">Paper</a>
+  </div>
+</header>
+
+<main id="app">
+  <!-- ======================= START ======================= -->
+  <section id="view-start" data-view="start">
+    <div class="start">
+      <div class="hero">
+        <h1>Forecasts you can audit.</h1>
+        <p>Upload a time series. FreeFM forecasts it with a reliable uncertainty band, and shows exactly which moments of your own past data each prediction was built from. Nothing to install, nothing to train, and your data never leaves this device.</p>
+      </div>
+      <div class="sec-head" style="gap:14px">
+        <div class="drops">
+          <label class="drop" data-role="train"><input type="file" accept=".txt,.csv,.dat,.tsv,text/plain" aria-label="Choose train.txt">
+            <svg width="26" height="26" viewBox="0 0 24 24" fill="none" stroke-width="1.8" aria-hidden="true"><path d="M12 16V4M7 9l5-5 5 5"/><path d="M4 16v3a1 1 0 0 0 1 1h14a1 1 0 0 0 1-1v-3"/></svg>
+            <b>train.txt</b><span class="sub">The observed past · rows = time, columns = variables</span><span class="info">Choose or drop the file</span></label>
+          <label class="drop" data-role="test"><input type="file" accept=".txt,.csv,.dat,.tsv,text/plain" aria-label="Choose test.txt (optional)">
+            <svg width="26" height="26" viewBox="0 0 24 24" fill="none" stroke-width="1.8" aria-hidden="true"><path d="M12 16V4M7 9l5-5 5 5"/><path d="M4 16v3a1 1 0 0 0 1 1h14a1 1 0 0 0 1-1v-3"/></svg>
+            <b>test.txt</b><span class="sub">What came next · optional, to score the forecast</span><span class="info">Choose or drop the file</span></label>
+        </div>
+        <div class="row-actions"><button type="button" class="btn primary" id="start-go" disabled>Set up the forecast</button>
+          <span class="small muted">Plain text, one row per time step, numbers separated by spaces or commas. An optional first line starting with # can name the columns.</span></div>
+        <div class="error" role="alert" id="start-error" hidden></div>
+      </div>
+
+      <div class="points">
+        <div class="point"><svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke-width="1.8" aria-hidden="true"><circle cx="11" cy="11" r="7"/><path d="M20 20l-4-4"/></svg>
+          <b>See the evidence</b><span>Pick any forecast point: FreeFM lists the past moments it drew on, with their weights, and shows them on your data.</span></div>
+        <div class="point"><svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke-width="1.8" aria-hidden="true"><rect x="4" y="11" width="16" height="10" rx="2"/><path d="M8 11V7a4 4 0 0 1 8 0v4"/></svg>
+          <b>Private by design</b><span>The computation runs in your browser. No upload, no account, no server. It also works offline once loaded.</span></div>
+        <div class="point"><svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke-width="1.8" aria-hidden="true"><path d="M4 18c3-8 5-12 8-12s5 4 8 12"/><path d="M4 18h16"/></svg>
+          <b>Know when to trust it</b><span>A trust report checks the band, flags situations unlike anything in your past, and compares FreeFM with simple rules.</span></div>
+      </div>
+
+      <div class="sec-head" style="gap:14px">
+        <h2>Or try it on real data</h2>
+        <div class="grid-cards" id="examples"></div>
+      </div>
+
+      <div class="sec-head" style="gap:14px">
+        <div class="sec-head"><h2>What could your data be?</h2>
+          <p class="small muted">Anything measured at regular times: one column per quantity, one row per time step. FreeFM does best when the past contains situations like the present. In orange, the question “Why this forecast?” answers for you.</p></div>
+        <div class="grid-cards">
+          <div class="card domain"><b>Health and wearables</b><span>Glucose from a continuous monitor every 5 minutes; heart rate, blood oxygen and sleep from a watch; ward vital signs.</span><span class="q">“Which past days does tonight's glucose curve resemble, and what happened next?”</span><span class="note">A research tool, not medical advice.</span></div>
+          <div class="card domain"><b>Earth and climate</b><span>River flow, rainfall, air quality, soil moisture, sea temperature, snow cover.</span><span class="q">“Which past seasons is this one tracking?”</span></div>
+          <div class="card domain"><b>Science labs</b><span>Lasers and oscillators, chemical reactors, neural recordings (EEG), animal population counts, sunspots.</span><span class="q">“Which earlier episode of the system's dynamics is it replaying, and is it entering a state never seen before?”</span></div>
+          <div class="card domain"><b>Engineering and infrastructure</b><span>Vibration and temperature sensors on machines, battery charge cycles, electricity load, wind and solar output, traffic counts.</span><span class="q">“Which past operating condition does this match, and is this one never seen before?”</span></div>
+          <div class="card domain"><b>Finance and economics</b><span>Volatility, trading volume, bid-ask spreads, exchange rates, commodity and energy prices, monthly indicators.</span><span class="q">“Which past market regime does today look like?”</span><span class="note">Volatility and volume are far more forecastable than prices or returns.</span></div>
+          <div class="card domain"><b>Business and operations</b><span>Sales, call-centre volume, web traffic, deliveries, ride or taxi demand, stock levels.</span><span class="q">“Which past weeks is next week's forecast built on?”</span></div>
+        </div>
+      </div>
+
+      <footer class="foot">
+        <span>FreeFM: forecasting dynamical systems without training a neural network · Soon Hoe Lim</span>
+        <a href="/freeFMblog/">How it works (blog post)</a>
+        <a href="https://arxiv.org/abs/2602.08318">Paper</a>
+        <a href="https://github.com/shoelim/FreeFM">Code</a>
+        <a href="/">Working with sensitive or large data? Get in touch</a>
+      </footer>
+    </div>
+  </section>
+
+  <!-- ======================= FORECAST ======================= -->
+  <section id="view-forecast" data-view="forecast" hidden>
+    <div class="layout forecast">
+      <aside class="side">
+        <section class="card box" aria-labelledby="data-h">
+          <h2 class="lbl" id="data-h">Your data</h2>
+          <label class="minidrop" data-role="train"><input type="file" accept=".txt,.csv,.dat,.tsv,text/plain" aria-label="Choose train.txt"><b>train.txt</b><span class="info">Choose or drop the file</span></label>
+          <label class="minidrop" data-role="test"><input type="file" accept=".txt,.csv,.dat,.tsv,text/plain" aria-label="Choose test.txt (optional)"><b>test.txt</b><span class="info">Optional: what came next</span></label>
+          <span class="small muted">Or try real data</span>
+          <div class="chips" id="example-chips"></div>
+          <button type="button" class="btn small" id="clear-btn" hidden>Clear files</button>
+        </section>
+        <section class="card box" aria-labelledby="set-h">
+          <h2 class="lbl" id="set-h">Settings</h2>
+          <div class="grid2">
+            <label class="field">Delays<input type="number" id="o-lags" min="1" max="200" step="1" value="1"></label>
+            <label class="field">Spacing<input type="number" id="o-lagStep" min="1" max="1000" step="1" value="1"></label>
+            <label class="field">Particles<input type="number" id="o-nSamples" min="5" max="400" step="1" value="50"></label>
+            <label class="field">Euler steps<input type="number" id="o-odeSteps" min="2" max="200" step="1" value="20"></label>
+            <label class="field" id="horizon-field">Steps to forecast<input type="number" id="o-horizon" min="1" max="5000" step="1" value="48"></label>
+          </div>
+          <p class="small muted">Delays: how many past rows make up the state FreeFM matches on (spacing apart). One column usually needs several.</p>
+          <button type="button" class="btn small" id="suggest-btn" disabled>Suggest delays</button>
+          <div id="suggest-out" class="suggest-list" hidden></div>
+          <label class="field">Start time (first row)<input type="text" id="o-start" placeholder="e.g. 2014-07-01 00:00" autocomplete="off"></label>
+          <div class="field"><span id="o-step-l">Time step</span><div class="stepfield"><input type="number" id="o-stepN" min="1" value="1" aria-labelledby="o-step-l"><select id="o-stepU" aria-label="Time step unit"><option value="minute">minutes</option><option value="hour">hours</option><option value="day">days</option><option value="week">weeks</option><option value="month">months</option><option value="year">years</option></select></div></div>
+          <p class="small muted">Optional: with the time of the first row and the step, charts and evidence show dates instead of row numbers.</p>
+          <p class="small muted" id="bw-line" hidden></p>
+          <button type="button" class="btn primary" id="run-btn" disabled>Run forecast</button>
+          <span class="small muted" id="run-hint" aria-live="polite">Load train.txt first, or pick an example.</span>
+          <div id="progress-box" hidden>
+            <div class="progress"><span></span></div>
+            <p class="small" id="progress-text" aria-live="polite" style="margin-top:8px"></p>
+            <button type="button" class="btn small" id="cancel-btn" style="margin-top:8px">Cancel</button>
+          </div>
+          <div class="error" role="alert" id="run-error" hidden></div>
+        </section>
+      </aside>
+      <div class="mainc">
+        <div class="title-row"><h1 id="fc-title">Forecast</h1><span class="small muted" id="fc-sub"></span></div>
+        <div id="fc-alert"></div>
+        <div id="fc-body"><div class="card placeholder"><b style="color:var(--heading)">No forecast yet</b><span>Load train.txt (and optionally test.txt) or pick one of the real datasets, then run the forecast.</span></div></div>
+      </div>
+    </div>
+  </section>
+
+  <!-- ======================= WHY ======================= -->
+  <section id="view-why" data-view="why" hidden>
+    <div class="layout" id="why-root"></div>
+  </section>
+
+  <!-- ======================= TRUST ======================= -->
+  <section id="view-trust" data-view="trust" hidden>
+    <div class="narrow" id="trust-root"></div>
+  </section>
+</main>
+</body>
+</html>
+{% endraw %}

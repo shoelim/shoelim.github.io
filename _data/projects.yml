@@ -119,6 +119,8 @@ items:
         url: https://github.com/dynamai/FreeFM
       - label: blogpost
         url: /freeFMblog/
+      - label: app
+        url: /freefm-lab/
 
   - title: "A Kinetic Energy Perspective of Flow Matching"
     url: https://arxiv.org/abs/2602.07928

@@ -197,6 +197,8 @@
         var p = m.p;
         if (p.phase === 'select')
           setProgress(0.45 * p.done / p.total, 'Choosing the bandwidths: ' + p.done + ' of ' + p.total + ' settings tried…');
+        else if (p.phase === 'stability')
+          setProgress(0.45, 'Checking that the chosen bandwidths give a stable forecast…');
         else setProgress(0.45 + 0.55 * p.done / p.total, 'Forecasting: step ' + p.done + ' of ' + p.total + '…');
       } else if (m.type === 'result') {
         finish(); state.res = m.res; showResult();
