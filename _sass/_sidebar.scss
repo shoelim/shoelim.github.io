@@ -117,7 +117,33 @@
 }
 .sidebar .author__name {
   font-family: $sans-serif;
-  font-size: $type-size-5;
+  font-size: 1.25em;  /* same size the name had when it was written as <h2> in _config.yml */
+  line-height: 1.2;
+}
+
+/* Phones and tablets: photo, name/title and Follow sit in one row, all vertically centred,
+   with Follow pushed to the right edge. From $large up the sidebar stacks as before. */
+.author__profile {
+  display: flex;
+  align-items: center;
+
+  .author__avatar,
+  .author__urls-wrapper {
+    flex: 0 0 auto;
+  }
+
+  .author__avatar img {
+    display: block;
+  }
+
+  .author__content {
+    flex: 1 1 auto;
+    min-width: 0;
+  }
+
+  @include breakpoint($large) {
+    display: block;
+  }
 }
 
 .author__bio {

@@ -40,7 +40,7 @@ analytics:
 
 # Site Author (shown in the sidebar)
 author:
-  name             : "<h2>Soon Hoe Lim</h2>"
+  name             : "Soon Hoe Lim"
   avatar           : "circle-cropped.png" # in /images/
   bio              : "Applied Mathematician"
   location         : "Stockholm, Sweden"

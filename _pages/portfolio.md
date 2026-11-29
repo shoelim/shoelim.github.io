@@ -14,7 +14,8 @@ Main topics of interest include:<br>
 - **Robustness and reliability:** develop and analyze probabilistic methods to improve the robustness, reliability, and safety of ML systems
 - **Stochastic differential equations (SDEs):** analyze SDEs with multiple time scales through homogenization and stochastic analysis, with applications to statistical mechanics and data-driven inference of effective dynamics
 
-More broadly, my interests span applied mathematics, statistics, data science, computer science, physics, and their intersections.
+More broadly, my interests span applied mathematics, statistics, data science, computer science, physics, and their intersections. See my [recent projects](https://shoelim.github.io/projects/) for papers, code and blog posts.
+
 
 
 <!-- Some more specific research projects are: <br>
