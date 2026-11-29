@@ -23,36 +23,78 @@
   function esc(s) { return String(s).replace(/[&<>"']/g, function (c) { return { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]; }); }
 
   /* ===================================================================== reading files */
+  /* Reads plain text or CSV. Accepts, and says so: a header row of names, a first column of dates or labels (dates also
+     give the start time and step), ";" as the separator with decimal commas. Refuses, with the fix: missing values,
+     rows of different lengths, any other text. */
+  function isNum(t) { return t !== '' && isFinite(Number(t)); }
+  var MISSING = /^(|nan|na|n\/a|null|none|-|\?)$/i;
+  function numOrGap(t) { return isNum(t) || MISSING.test(t); }        /* for spotting headers: a gap is not text */
   function parse(text, name) {
-    var lines = text.split(/\r?\n/), rows = [], cols = -1, firstComment = null;
-    for (var i = 0; i < lines.length; i++) {
+    var lines = text.split(/\r?\n/), raw = [], firstComment = null, notes = [], i, k;
+    /* the separator: ";" (then "," is the decimal mark), else ",", else tab, else spaces */
+    var data = lines.filter(function (l) { var t = l.trim(); return t && t.charAt(0) !== '#'; });
+    var has = function (c) { return data.some(function (l) { return l.indexOf(c) >= 0; }); };
+    var semi = has(';'), sep = semi ? ';' : has(',') ? ',' : has('\t') ? '\t' : null;
+    var allTrail = !!sep && data.every(function (l) { return l.trim().slice(-1) === sep; });
+    for (i = 0; i < lines.length; i++) {
       var ln = lines[i].trim();
       if (!ln) continue;
-      if (ln.charAt(0) === '#') { if (firstComment === null && !rows.length) firstComment = ln.slice(1).trim(); continue; }
-      var parts = ln.replace(/[,;\t]/g, ' ').split(/\s+/).filter(Boolean), row = [];
-      for (var k = 0; k < parts.length; k++) {
-        var v = Number(parts[k]);
-        if (!isFinite(v) || parts[k] === '') {
-          var shown = '“' + ln.slice(0, 40) + (ln.length > 40 ? '…' : '') + '”';
-          if (/^(nan|na|n\/a|null|none|-|\?)$/i.test(parts[k]))
-            throw new Error(name + ', line ' + (i + 1) + ': “' + parts[k] + '” is not a number. Fill or remove missing values first: rows must be evenly spaced in time with no gaps.');
-          if (!rows.length)
-            throw new Error(name + ', line ' + (i + 1) + ': ' + shown + ' is not all numbers. Remove the header row, or start it with # to keep it as a note (column names can go there).');
-          throw new Error(name + ', line ' + (i + 1) + ': ' + shown + ' is not all numbers. Every value must be a plain number.');
+      if (ln.charAt(0) === '#') { if (firstComment === null && !raw.length) firstComment = ln.slice(1).trim(); continue; }
+      var tok = (sep ? ln.split(sep) : ln.split(/\s+/)).map(function (t) { t = t.trim().replace(/^"(.*)"$/, '$1').trim(); return semi ? t.replace(/,/g, '.') : t; });
+      if (allTrail && tok.length > 1 && tok[tok.length - 1] === '') tok.pop();   /* every row ends with the separator */
+      raw.push({ n: i + 1, text: ln, tok: tok });
+    }
+    if (semi) notes.push('read “;” as the separator and “,” as the decimal mark');
+    if (!raw.length) throw new Error(name + ' has no rows of numbers.');
+    /* a first column of dates or labels: every row starts with text and the rest is numbers */
+    function lead(tok) { return isNum(tok[0]) ? 0 : dateTokens(tok); }
+    var labelCol = raw.length > 1 && raw.slice(1).every(function (r) { var l = lead(r.tok); return l > 0 && r.tok.length > l && r.tok.slice(l).every(numOrGap); });
+    var dateCol = labelCol && raw.slice(1).slice(0, 3).every(function (r) { var t = parseStart(dateToken(r.tok)); return t !== null && !isNaN(t); });
+    /* a header row: the first row has text where the next rows have numbers */
+    var header = null, rows = [], cols = -1;
+    var body = raw.slice(1), first = raw[0];
+    var bodyNumeric = body.length > 0 && body.every(function (r) { return r.tok.slice(labelCol ? lead(r.tok) : 0).every(numOrGap); });
+    var firstIsData = labelCol ? (lead(first.tok) > 0 && first.tok.slice(lead(first.tok)).every(isNum)) : first.tok.every(isNum);
+    if (!firstIsData && bodyNumeric) { header = first.tok; raw = body; notes.push('used the first line as column names'); }
+    if (labelCol) notes.push(dateCol ? 'took the first column as the time of each row' : 'ignored the first column (labels)');
+    for (i = 0; i < raw.length; i++) {
+      var r = raw[i], toks = labelCol ? r.tok.slice(lead(r.tok)) : r.tok, row = [];
+      for (k = 0; k < toks.length; k++) {
+        if (!isNum(toks[k])) {
+          var shown = '“' + r.text.slice(0, 40) + (r.text.length > 40 ? '…' : '') + '”';
+          if (MISSING.test(toks[k]))
+            throw new Error(name + ', line ' + r.n + ': ' + (toks[k] === '' ? 'an empty value' : '“' + toks[k] + '”') + ' is not a number. Fill or remove missing values first: rows must be evenly spaced in time with no gaps.');
+          if (!i && !header)
+            throw new Error(name + ', line ' + r.n + ': ' + shown + ' is not all numbers. If it is a header, the rows below it must be numbers; or start it with # to keep it as a note.');
+          throw new Error(name + ', line ' + r.n + ': ' + shown + ' is not all numbers. Every value must be a plain number (a first column of dates is fine).');
         }
-        row.push(v);
+        row.push(Number(toks[k]));
       }
       if (cols < 0) cols = row.length;
       else if (row.length !== cols)
-        throw new Error(name + ', line ' + (i + 1) + ': ' + row.length + ' values, but the first row has ' + cols + '. Every row needs one value per column.');
+        throw new Error(name + ', line ' + r.n + ': ' + row.length + ' values, but the first row has ' + cols + '. Every row needs one value per column.');
       rows.push(row);
     }
-    if (!rows.length) throw new Error(name + ' has no rows of numbers.');
     var y = new Float64Array(rows.length * cols);
     for (i = 0; i < rows.length; i++) for (k = 0; k < cols; k++) y[i * cols + k] = rows[i][k];
     var names = null;
-    if (firstComment) { var t = firstComment.split(/[\s,;]+/).filter(Boolean); if (t.length === cols) names = t.map(function (s) { return s.replace(/_/g, ' '); }); }
-    return { y: y, T: rows.length, d: cols, name: name, names: names };
+    if (header) { var h = header.slice(header.length - cols); if (h.length === cols) names = h; }
+    else if (firstComment) { var t = firstComment.split(/[\s,;]+/).filter(Boolean); if (t.length === cols) names = t; }
+    if (names) names = names.map(function (x) { return x.replace(/_/g, ' '); });
+    var time = dateCol ? inferTime(dateToken(raw[0].tok), raw.length > 1 ? dateToken(raw[1].tok) : null) : null;
+    return { y: y, T: rows.length, d: cols, name: name, names: names, notes: notes, time: time };
+  }
+  /* a date may be one token (2014-07-01T00:30) or two (2014-07-01 00:30:00) */
+  function dateTokens(tok) { return tok.length > 2 && /^\d{1,2}:\d{2}(:\d{2}(\.\d+)?)?$/.test(tok[1]) ? 2 : 1; }
+  function dateToken(tok) { return tok.slice(0, dateTokens(tok)).join(' '); }
+  function inferTime(a, b) {
+    var t0 = parseStart(a), t1 = b ? parseStart(b) : null;
+    if (t0 === null || isNaN(t0) || t1 === null || isNaN(t1) || t1 <= t0) return null;
+    var d0 = new Date(t0), d1 = new Date(t1), months = (d1.getUTCFullYear() - d0.getUTCFullYear()) * 12 + d1.getUTCMonth() - d0.getUTCMonth();
+    if (d0.getUTCDate() === d1.getUTCDate() && months > 0 && t1 - t0 >= 27 * 864e5) return months % 12 === 0 ? { start: a, n: months / 12, unit: 'year' } : { start: a, n: months, unit: 'month' };
+    var ms = t1 - t0, units = [['week', 6048e5], ['day', 864e5], ['hour', 36e5], ['minute', 6e4]];
+    for (var u = 0; u < units.length; u++) if (ms % units[u][1] === 0) return { start: a, n: ms / units[u][1], unit: units[u][0] };
+    return null;
   }
   function colName(k) { var n = state.train && state.train.names; return n ? n[k] : (state.train && state.train.d > 1 ? 'column ' + (k + 1) : 'value'); }
 
@@ -61,7 +103,7 @@
   var UNIT_MS = { minute: 6e4, hour: 36e5, day: 864e5, week: 6048e5 };
   function parseStart(s) {
     s = (s || '').trim(); if (!s) return null;
-    var m = s.match(/^(\d{4})(?:-(\d{1,2})(?:-(\d{1,2})(?:[ T](\d{1,2}):(\d{2}))?)?)?$/);
+    var m = s.match(/^(\d{4})(?:[-/](\d{1,2})(?:[-/](\d{1,2})(?:[ T](\d{1,2}):(\d{2})(?::\d{2}(?:\.\d+)?)?(?:Z)?)?)?)?$/);
     if (!m) return NaN;
     var t = Date.UTC(+m[1], m[2] ? +m[2] - 1 : 0, m[3] ? +m[3] : 1, m[4] ? +m[4] : 0, m[5] ? +m[5] : 0);
     return isFinite(t) ? t : NaN;
@@ -196,9 +238,13 @@
     if (!keepExample && state.example) { state.example = null; $('#o-start').value = ''; }
     state[role] = data; state.res = null; state.step = 1; markTabs();
     if (role === 'train') state.dims = defaultDims(data ? data.d : 1);
+    if (role === 'train' && data && data.time && !state.example) {        /* dates in the file: use them */
+      $('#o-start').value = data.time.start.replace('T', ' ').replace(/Z$/, '');
+      $('#o-stepN').value = data.time.n; $('#o-stepU').value = data.time.unit;
+    }
     $$('.drop[data-role="' + role + '"], .minidrop[data-role="' + role + '"]').forEach(function (z) {
       z.classList.toggle('loaded', !!data);
-      z.querySelector('.info').textContent = data ? (data.name !== role + '.txt' ? data.name + ': ' : '') + data.T.toLocaleString('en') + ' rows × ' + plural(data.d, 'column') + (data.names ? ' (' + data.names.join(', ') + ')' : '') :
+      z.querySelector('.info').textContent = data ? (data.name !== role + '.txt' ? data.name + ': ' : '') + data.T.toLocaleString('en') + ' rows × ' + plural(data.d, 'column') + (data.names ? ' (' + data.names.join(', ') + ')' : '') + (data.notes && data.notes.length ? '. Note: ' + data.notes.join('; ') + '.' : '') :
         (z.classList.contains('drop') ? 'Choose or drop the file' : role === 'train' ? 'Choose or drop the file' : 'Optional: what came next');
     });
     refresh(); renderForecast();
@@ -358,6 +404,17 @@
     if (c >= 0.8) return { cls: 'good', label: 'Good', text: c > 0.85 ? 'a little more often than promised: the band errs on the cautious side.' : 'about as often as promised.' };
     return { cls: 'good', label: 'Good', text: 'a little less often than promised: the band is slightly narrow.' };
   }
+  /* the band's verdict over all columns: the average can look fine while columns disagree */
+  function bandVerdict(r) {
+    var c = mean(r.coverage), overall = coverageStatus(c);
+    if (r.d === 1) return { c: c, cls: overall.cls, label: overall.label, text: overall.text };
+    var per = Array.prototype.map.call(r.coverage, function (v) { return coverageStatus(v); });
+    var flagged = per.filter(function (x) { return x.cls !== 'good'; });
+    if (!flagged.length) return { c: c, cls: 'good', label: 'Good', text: overall.text };
+    var same = flagged.every(function (x) { return x.label === flagged[0].label; }) && flagged.length === per.length;
+    var parts = per.map(function (x, k) { return esc(colName(k)) + ' ' + pct(r.coverage[k]) + (x.cls === 'good' ? '' : ' (' + x.label.toLowerCase() + ')'); });
+    return { c: c, cls: 'watch', label: same ? flagged[0].label : 'Mixed', text: 'it varies by column: ' + parts.join(', ') + '.', perCol: true };
+  }
   var ICON = {
     good: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" aria-hidden="true"><path d="M5 12l5 5 9-10"/></svg>',
     watch: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="M12 7v6M12 16.5v.5"/></svg>',
@@ -370,7 +427,8 @@
     if (f.status === 'unusual') return { cls: 'watch', label: 'Unusual' };
     return { cls: 'bad', label: 'Unfamiliar' };
   }
-  function selfMatch() { var r = state.res; return r && r.familiarity.nearestRow - 1 >= r.T - 2; }
+  /* the first step's strongest match is the stretch just before the forecast starts: nothing genuinely earlier fits */
+  function selfMatch() { var r = state.res; if (!r || !r.attribution[0] || !r.attribution[0].top[0]) return false; return r.attribution[0].top[0].row >= r.T - r.familiarity.w; }
 
   /* ===================================================================== forecast view */
   var renderId = 0;
@@ -394,7 +452,7 @@
         (f.status === 'unusual' ? ICON.watch : ICON.bad) +
         (f.status === 'unusual' ? 'Less familiar situation: check the evidence' : 'Unfamiliar situation: treat this forecast with caution') + '</b><span>' +
         'The latest stretch of your data is further from anything in train.txt than ' + (f.status === 'unusual' ? '95%' : '99%') + ' of past states are from each other. FreeFM can only replay what it has seen' +
-        (selfMatch() ? '; here its closest match is the previous step of this same stretch, so there is little to replay.' : '.') +
+        (selfMatch() ? '; here its strongest match is the stretch just before the forecast starts, so there is little to replay.' : '.') +
         ' <a href="#trust" data-go="trust">See the trust report</a>.</span></div>';
       wireGo($('#fc-alert'));
     }
@@ -431,7 +489,7 @@
 
   function metricsHTML() {
     var r = state.res, te = state.test, rows = scoreRows(), html = '<div class="metrics">';
-    var c = mean(r.coverage), cs = coverageStatus(c);
+    var bv = bandVerdict(r), c = bv.c, cs = bv;
     function card(lbl, big, sub, badge, link) {
       return '<div class="card metric"><span class="lbl">' + lbl + '</span><span class="big"><span>' + big + '</span>' + (badge || '') + '</span><p>' + sub + '</p>' + (link || '') + '</div>';
     }
@@ -447,7 +505,7 @@
       }
     }
     html += card('Band coverage', pct(c), (r.coverageOn === 'test' ? (r.d === 1 ? 'of the ' + r.H.toLocaleString('en') + ' test steps' : 'of the test values (average over columns)') :
-      'in a backtest on the last ' + plural(r.backtestH, 'row') + ' of train.txt') + ' fell inside the 80% band.', pill(cs.cls, cs.label));
+      'in a backtest on the last ' + plural(r.backtestH, 'row') + ' of train.txt') + ' fell inside the 80% band' + (bv.perCol ? '; ' + bv.text : '.'), pill(cs.cls, cs.label));
     if (rows) {
       var me = rows[0];
       html += card('Against simple rules', ordinal(me.rank) + ' of ' + rows.length, me.rank === 1 ? 'FreeFM beats every simple rule on this test.' :
@@ -617,7 +675,7 @@
     var vals = 'Forecast <span class="mono" style="color:var(--mean)">' + fmtNum(r.mean[i]) + '</span>' + (te ? '; it actually turned out <span class="mono" style="color:var(--heading)">' + fmtNum(te.y[i]) + '</span>' : '') + (r.d > 1 ? ' (' + esc(colName(k)) + ')' : '') + '.';
     var warn = '';
     if (r.familiarity.status === 'unfamiliar' && h <= 3)
-      warn = '<div class="alert"><b>' + ICON.bad + 'Weak evidence</b><span>The latest stretch is unlike anything in train.txt' + (selfMatch() ? ', and the closest match is the previous step of this same stretch' : '') + ', so these matches are poor. <a href="#trust" data-go="trust">See the trust report</a>.</span></div>';
+      warn = '<div class="alert"><b>' + ICON.bad + 'Weak evidence</b><span>The latest stretch is unlike anything in train.txt' + (selfMatch() ? ', and the strongest match is the stretch just before the forecast starts' : '') + ', so these matches are poor. <a href="#trust" data-go="trust">See the trust report</a>.</span></div>';
     var bars = top.map(function (t) {
       var then = state.dims.slice(0, 3).map(function (kk) {
         var a = tr.y[(t.row - 1) * r.d + kk], b = tr.y[t.row * r.d + kk], dlt = b - a;
@@ -679,21 +737,21 @@
   function renderTrust() {
     var root = $('#trust-root'), r = state.res;
     if (!r) { root.innerHTML = '<h1>Can you trust this forecast?</h1><div class="card placeholder"><span>Run a forecast first: the trust report checks it in four ways.</span><a class="btn" href="#forecast" data-go="forecast">Go to the forecast</a></div>'; wireGo(root); return; }
-    var c = mean(r.coverage), cs = coverageStatus(c), f = r.familiarity, fi = famInfo(f), rows = scoreRows();
+    var bv = bandVerdict(r), c = bv.c, cs = bv, f = r.familiarity, fi = famInfo(f), rows = scoreRows();
     var nep = mean(r.attribution.map(function (a) { return a.neffPath; })), over = r.attribution.map(function (a) { return a.over1; }).sort(function (u, v) { return u - v; });
     var medOver = over[Math.floor(over.length / 2)], first2 = r.attribution[0] && (r.attribution[0].top[0].w + (r.attribution[0].top[1] ? r.attribution[0].top[1].w : 0)) >= 0.9;
     function check(title, st, big, body, extra) { return '<section class="card check"><div class="check-head"><h2>' + title + '</h2>' + st + '</div><span class="big">' + big + '</span><p>' + body + '</p>' + (extra || '') + '</section>'; }
     var covText = (r.coverageOn === 'test' ? (r.d === 1 ? 'The 80% band contained the actual value in ' + Math.round(c * r.H) + ' of the ' + r.H + ' test steps: ' : 'Across the columns, the 80% band contained the actual value ' + pct(c) + ' of the time: ') :
       'In a backtest that forecasts the last ' + plural(r.backtestH, 'row') + ' of train.txt from the rows before it, the 80% band contained the actual value ' + pct(c) + ' of the time: ') + cs.text;
-    if (r.d > 1) covText += ' Per column: ' + Array.prototype.map.call(r.coverage, function (v, k) { return esc(colName(k)) + ' ' + pct(v); }).join(', ') + '.';
+    if (r.d > 1 && !bv.perCol) covText += ' Per column: ' + Array.prototype.map.call(r.coverage, function (v, k) { return esc(colName(k)) + ' ' + pct(v); }).join(', ') + '.';
     var Sx = function (v) { return Math.min(100, v / Math.max(f.p99 * 1.25, f.dist * 1.08) * 100).toFixed(1) + '%'; };
     var scale = '<div class="scale"><div class="track"><div class="base"></div><div class="ok" style="width:' + Sx(f.p95) + '"></div><div class="warn" style="left:' + Sx(f.p95) + ';width:calc(' + Sx(f.p99) + ' - ' + Sx(f.p95) + ')"></div>' +
       '<div class="typ" style="left:' + Sx(f.typical) + '"></div><div class="now" style="left:' + Sx(f.dist) + ';background:var(--' + (fi.cls === 'good' ? 'evidence' : fi.cls) + ')"></div></div>' +
       '<div class="legend-row"><span>typical ' + f.typical.toFixed(2) + ' · 95% within ' + f.p95.toFixed(2) + ' · 99% within ' + f.p99.toFixed(2) + '</span><span>now ' + f.dist.toFixed(2) + '</span></div></div>';
-    var famText = 'Distance from the latest state to the closest one in train.txt (' + esc(fmtLong(f.nearestRow - 1)) + '), in standardised units, compared with how far past states sit from their nearest neighbours. ' +
+    var famText = 'Distance from the latest state to the closest earlier situation in train.txt (' + esc(fmtLong(f.nearestRow - 1)) + '), in standardised units, compared with how far past states sit from their nearest neighbours. States less than ' + plural(f.w, 'step') + ' apart count as the same situation and are skipped. ' +
       (f.status === 'familiar' ? 'It is inside the range of past states, so FreeFM is matching, not guessing.' :
        f.status === 'unusual' ? 'It is further than 95% of past states are from each other: the matches are weaker than usual, so check the evidence.' :
-       'It is further than 99% of past states are from each other. FreeFM can only replay what it has seen' + (selfMatch() ? ', and its closest match is the previous step of this same stretch' : '') + ', so treat the forecast with caution.');
+       'It is further than 99% of past states are from each other. FreeFM can only replay what it has seen' + (selfMatch() ? ', and its strongest match is the stretch just before the forecast starts' : '') + ', so treat the forecast with caution.');
     var html = '<div class="sec-head"><h1 style="font-size:28px">Can you trust this forecast?</h1><p class="muted">Four checks on ' + esc(state.example ? 'the ' + state.example.title + ' forecast' : 'your forecast') + ', computed on this device.</p></div><div class="checks">';
     html += check('Is the band reliable?', pill(cs.cls, cs.label), pct(c), covText);
     html += check('Has it seen a situation like this?', pill(fi.cls, fi.label), f.dist.toFixed(2), famText, scale);

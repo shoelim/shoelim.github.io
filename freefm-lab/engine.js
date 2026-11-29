@@ -233,10 +233,30 @@ function summarizeAttention(acc, neffPath) {
   return { top: top, neffPath: neffPath, neffPooled: sum * sum / sq, over1: over1 };
 }
 
-/* nearest-neighbour distance of the latest state, against the bank's own nearest-neighbour distances */
-function familiarity(bank, last, seed) {
+/* steps within which states count as "the same situation": the decorrelation time of the data (first lag where the
+   mean autocorrelation drops below 1/e), at least the delay window, at most a tenth of train.txt */
+function decorrelation(y, T, d, span) {
+  var n = Math.min(T, 5000), from = T - n, maxLag = Math.min(500, Math.floor(n / 4)), cols = [], k, i, lag;
+  for (k = 0; k < d; k++) {
+    var mu = 0; for (i = from; i < T; i++) mu += y[i * d + k]; mu /= n;
+    var x = new Float64Array(n), v = 0; for (i = 0; i < n; i++) { x[i] = y[(from + i) * d + k] - mu; v += x[i] * x[i]; }
+    cols.push({ x: x, v: v });
+  }
+  var w = maxLag;
+  for (lag = 1; lag <= maxLag; lag++) {
+    var a = 0;
+    for (k = 0; k < d; k++) { var c = cols[k], s = 0; for (i = 0; i + lag < n; i++) s += c.x[i] * c.x[i + lag]; a += c.v > 0 ? s / c.v : 0; }
+    if (a / d < 1 / Math.E) { w = lag; break; }
+  }
+  return Math.max(span + 1, Math.min(w, Math.floor(T / 10)));
+}
+
+/* nearest-neighbour distance of the latest state to genuinely earlier situations (states within w steps of it are
+   skipped, a Theiler window), against the same distance for past states among themselves */
+function familiarity(bank, last, seed, w) {
   var M = bank.M, D = bank.D, X = bank.X0, j, k, best = Infinity, bestJ = -1;
-  for (j = 0; j < M; j++) {
+  w = Math.max(1, Math.min(w || 1, Math.floor(M / 2)));
+  for (j = 0; j <= M - w; j++) {
     var d2 = 0, o = j * D;
     for (k = 0; k < D; k++) { var e = X[o + k] - last[k]; d2 += e * e; }
     if (d2 < best) { best = d2; bestJ = j; }
@@ -247,7 +267,7 @@ function familiarity(bank, last, seed) {
   for (var p = 0; p < pick.length; p++) {
     var i = pick[p], oi = i * D, b2 = Infinity;
     for (j = 0; j < M; j++) {
-      if (j === i) continue;
+      if (Math.abs(i - j) < w) continue;
       var e2 = 0, oj = j * D;
       for (k = 0; k < D; k++) { var e = X[oi + k] - X[oj + k]; e2 += e * e; if (e2 >= b2) break; }
       if (e2 < b2) b2 = e2;
@@ -255,7 +275,7 @@ function familiarity(bank, last, seed) {
     ref.push(Math.sqrt(b2));
   }
   ref.sort(function (u, v) { return u - v; });
-  var out = { dist: Math.sqrt(best), nearest: bestJ, typical: quantile(ref, 0.5), p95: quantile(ref, 0.95), p99: quantile(ref, 0.99), max: ref[ref.length - 1] };
+  var out = { w: w, dist: Math.sqrt(best), nearest: bestJ, typical: quantile(ref, 0.5), p95: quantile(ref, 0.95), p99: quantile(ref, 0.99), max: ref[ref.length - 1] };
   out.status = out.dist <= out.p95 ? 'familiar' : out.dist <= out.p99 ? 'unusual' : 'unfamiliar';
   return out;
 }
@@ -319,7 +339,7 @@ function run(opt, progress) {
   var full = embed(y, 0, T, d, mu, sd, L, s), emb = makeBank(full);
   var last = full.E.subarray((full.N - 1) * full.D, full.N * full.D);
   progress({ phase: 'familiar', done: 0, total: 1 });
-  var fam = familiarity(emb, last, seed);
+  var fam = familiarity(emb, last, seed, decorrelation(y, T, d, sz.span));
   fam.nearestRow = fam.nearest + sz.span + 1;
   var ro = rollout(last, emb, H, S, d, mu, sd, best.sigmaMin, best.sigma, steps, seed + 1000, true, progress, 'forecast');
   var att = ro.att.map(function (a) {
@@ -395,4 +415,4 @@ if (typeof self !== 'undefined' && typeof self.postMessage === 'function' && typ
 }
 if (typeof module !== 'undefined')
   module.exports = { run: run, suggest: suggest, embed: embed, makeBank: makeBank, velocity: velocity, stats: stats,
-                     familiarity: familiarity, detectPeriod: detectPeriod, baselines: baselines, flow: flow };
+                     familiarity: familiarity, decorrelation: decorrelation, detectPeriod: detectPeriod, baselines: baselines, flow: flow };

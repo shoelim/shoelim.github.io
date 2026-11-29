@@ -1,8 +1,8 @@
 /* FreeFM Lab service worker: keeps the app and its example data on the device, so it opens and runs offline.
-   Pages are fetched fresh when online (so updates show up); everything else is served from the cache and
-   refreshed in the background. Bump VERSION when the file list changes. */
+   Online, everything is fetched fresh (and the cache refreshed), so an update never mixes old and new files;
+   offline, the cached copies are used. Bump VERSION when the file list changes. */
 'use strict';
-var VERSION = 'freefm-lab-v1';
+var VERSION = 'freefm-lab-v2';
 var EXAMPLES = ['nyc-taxi', 'santafe-laser', 'sunspots', 'elnino-sst', 'beijing-air', 'lorenz'];
 var FILES = ['./', 'app.css', 'app.js', 'engine.js', 'manifest.json', 'icons/icon-192.png', 'icons/icon-512.png',
   '/assets/fonts/blog/source-serif-4-latin-600-normal.woff2', '/assets/fonts/blog/inter-latin-400-normal.woff2',
@@ -27,18 +27,13 @@ self.addEventListener('fetch', function (ev) {
   if (req.method !== 'GET' || url.origin !== self.location.origin) return;
   var inScope = url.pathname.indexOf('/freefm-lab/') === 0 || url.pathname.indexOf('/assets/fonts/blog/') === 0;
   if (!inScope) return;
-  if (req.mode === 'navigate') {                         /* the page: network first, cached copy when offline */
-    ev.respondWith(fetch(req).then(function (res) {
-      var copy = res.clone(); caches.open(VERSION).then(function (c) { c.put('./', copy); });
-      return res;
-    }).catch(function () { return caches.match('./'); }));
-    return;
-  }
-  ev.respondWith(caches.match(req).then(function (hit) {  /* files: cache first, refreshed in the background */
-    var net = fetch(req).then(function (res) {
-      if (res.ok) { var copy = res.clone(); caches.open(VERSION).then(function (c) { c.put(req, copy); }); }
-      return res;
-    }).catch(function () { return hit || Response.error(); });
-    return hit || net;
+  /* network first, so the page and its scripts always come from the same version when online; the cached copy
+     when offline */
+  var key = req.mode === 'navigate' ? './' : req;
+  ev.respondWith(fetch(req).then(function (res) {
+    if (res.ok) { var copy = res.clone(); caches.open(VERSION).then(function (c) { c.put(key, copy); }); }
+    return res;
+  }).catch(function () {
+    return caches.match(key).then(function (hit) { return hit || Response.error(); });
   }));
 });

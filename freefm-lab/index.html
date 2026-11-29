@@ -132,7 +132,7 @@ title: "FreeFM Lab: forecasts you can audit"
           <button type="button" class="btn small" id="suggest-btn" disabled>Suggest delays</button>
           <div id="suggest-out" class="suggest-list" hidden></div>
           <label class="field">Start time (first row)<input type="text" id="o-start" placeholder="e.g. 2014-07-01 00:00" autocomplete="off"></label>
-          <div class="field"><span id="o-step-l">Time step</span><div class="stepfield"><input type="number" id="o-stepN" min="1" value="1" aria-labelledby="o-step-l"><select id="o-stepU" aria-label="Time step unit"><option value="minute">minutes</option><option value="hour">hours</option><option value="day">days</option><option value="week">weeks</option><option value="month">months</option><option value="year">years</option></select></div></div>
+          <div class="field"><span id="o-step-l">Time step</span><div class="stepfield"><input type="number" id="o-stepN" min="1" value="1" aria-labelledby="o-step-l"><select id="o-stepU" aria-label="Time step unit"><option value="minute">minutes</option><option value="hour" selected>hours</option><option value="day">days</option><option value="week">weeks</option><option value="month">months</option><option value="year">years</option></select></div></div>
           <p class="small muted">Optional: with the time of the first row and the step, charts and evidence show dates instead of row numbers.</p>
           <p class="small muted" id="bw-line" hidden></p>
           <button type="button" class="btn primary" id="run-btn" disabled>Run forecast</button>
