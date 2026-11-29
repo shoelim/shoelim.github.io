@@ -56,6 +56,32 @@
     videos[v].addEventListener('click', function () { if (this.paused) { this.play(); } else { this.pause(); } });
   }
 
+  /* ---- Proofs (math companion pages): show / hide all; open every proof for printing;
+     open the proof that a link points to ---- */
+  var proofs = document.querySelectorAll('details.proof');
+  function setProofs(open) { for (var p = 0; p < proofs.length; p++) proofs[p].open = open; }
+  var showAll = document.querySelectorAll('[data-proofs]');
+  for (var q = 0; q < showAll.length; q++) {
+    showAll[q].addEventListener('click', function () { setProofs(this.getAttribute('data-proofs') === 'show'); });
+  }
+  if (proofs.length) {
+    var wasOpen = [];
+    window.addEventListener('beforeprint', function () {
+      wasOpen = [];
+      for (var p = 0; p < proofs.length; p++) { wasOpen.push(proofs[p].open); proofs[p].open = true; }
+    });
+    window.addEventListener('afterprint', function () {
+      for (var p = 0; p < proofs.length; p++) proofs[p].open = !!wasOpen[p];
+    });
+    var openTarget = function () {
+      var id = decodeURIComponent(location.hash.slice(1));
+      var el = id && document.getElementById(id);
+      if (el && el.tagName === 'DETAILS' && el.classList.contains('proof')) el.open = true;
+    };
+    window.addEventListener('hashchange', openTarget);
+    openTarget();
+  }
+
   /* ---- Math ---- */
   function renderMath() {
     if (window.renderMathInElement) {
@@ -69,11 +95,14 @@
         ignoredTags: ['script', 'noscript', 'style', 'textarea', 'pre', 'code'],
         throwOnError: false
       });
-      /* keep punctuation right after inline math on the same line */
+      /* keep punctuation right after short inline math on the same line (long formulas are left
+         free to break at relations, so they never push the page wider than a phone screen) */
       var ks = document.querySelectorAll('.katex');
       for (var i = 0; i < ks.length; i++) {
         var box = ks[i].parentNode;
         if (!box || ks[i].closest('.katex-display')) continue;
+        if (ks[i].getBoundingClientRect().width > 120 && !ks[i].closest('details:not([open])')) continue;
+        if (ks[i].textContent.length > 40) continue;
         var n = box.nextSibling;
         if (n && n.nodeType === 3 && /^[.,;:)]/.test(n.data)) {
           var p = n.data.match(/^[.,;:)]+/)[0];

@@ -1,0 +1,789 @@
+---
+layout: null
+permalink: /freeFMblog/math/
+title: "The Mathematics of FreeFM"
+---
+{% raw %}<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>The Mathematics of FreeFM</title>
+  <meta name="description" content="A companion to the FreeFM post: the theorems behind training-free flow matching on sequential data, stated precisely and proved in full, with what each one means for the method, the experiments and the FreeFM Lab app.">
+  <meta name="author" content="Soon Hoe Lim">
+  <meta property="og:title" content="The Mathematics of FreeFM">
+  <meta property="og:description" content="Closed-form flow matching on transitions: theorems, full proofs, and what they mean.">
+  <meta property="og:image" content="https://shoelim.github.io/freeFMblog/figures/freefm_overview.png">
+  <meta name="theme-color" content="#1b1d20">
+  <script>
+    var mode = 'dark';
+    try {
+      if (localStorage.getItem('display') === 'bright') {
+        mode = 'bright';
+      }
+    } catch (e) {}
+
+    if (mode === 'dark') {
+      document.documentElement.setAttribute('data-theme', 'dark');
+    }
+  </script>
+  <link rel="stylesheet" href="/assets/katex/katex.min.css">
+  <link rel="stylesheet" href="/assets/blog/blog.css">
+  <script defer src="/assets/katex/katex.min.js"></script>
+  <script defer src="/assets/katex/auto-render.min.js"></script>
+  <script defer src="/assets/blog/blog.js"></script>
+</head>
+<body>
+
+<header class="sticky-header">
+  <div class="sticky-header-inner">
+    <a class="home-link" href="/">Soon Hoe Lim</a>
+    <span class="sticky-title">The Mathematics of FreeFM</span>
+    <div class="display-toggle" role="group" aria-label="Display">
+      <button type="button" data-display="bright" aria-pressed="false" title="Bright display" aria-label="Bright display">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><circle cx="12" cy="12" r="4.2"/><path d="M12 2.5v2.2M12 19.3v2.2M4.6 4.6l1.6 1.6M17.8 17.8l1.6 1.6M2.5 12h2.2M19.3 12h2.2M4.6 19.4l1.6-1.6M17.8 6.2l1.6-1.6"/></svg>
+      </button>
+      <button type="button" data-display="dark" aria-pressed="true" title="Dark display" aria-label="Dark display">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round" aria-hidden="true"><path d="M20 14.5A8.5 8.5 0 0 1 9.5 4a8.5 8.5 0 1 0 10.5 10.5z"/></svg>
+      </button>
+    </div>
+  </div>
+</header>
+
+<section class="hero">
+  <div class="wrap">
+    <a class="back-link" href="/freeFMblog/">&larr; Back to the FreeFM post</a>
+    <h1 class="blog-title">The Mathematics of FreeFM</h1>
+    <p class="blog-subtitle">
+      A companion to the FreeFM post for mathematically minded readers. Each result behind training-free flow matching on
+      sequential data is stated precisely and proved in full, followed by what it means for the method, the experiments
+      and the FreeFM Lab app.
+    </p>
+    <p class="blog-meta">
+      Based on <a href="https://arxiv.org/abs/2602.08318"><em>Is Flow Matching Just Trajectory Replay for Sequential Data?</em></a>
+      by Soon Hoe Lim, Shizheng Lin, Michael W. Mahoney, and N. Benjamin Erichson.
+    </p>
+  </div>
+</section>
+
+<section class="authors">
+  <div class="wrap authors-grid">
+    <div>
+      <p class="col-label">Author</p>
+      <p class="col-body"><a href="/">Soon Hoe Lim</a></p>
+    </div>
+    <div>
+      <p class="col-label">Affiliation</p>
+      <p class="col-body">KTH Royal Institute of Technology<br>Nordita, KTH and Stockholm University</p>
+    </div>
+    <div>
+      <p class="col-label">Resources</p>
+      <p class="col-body">
+        <a href="https://arxiv.org/abs/2602.08318">Paper</a> &middot;
+        <a href="https://github.com/shoelim/FreeFM">Code</a> &middot;
+        <a href="/freeFMblog/">Blog post</a> &middot;
+        <a href="/freefm-lab/">FreeFM Lab</a><br>
+        Updated November 2026
+      </p>
+    </div>
+  </div>
+</section>
+
+<div class="layout">
+  <nav class="toc" aria-label="Contents">
+    <h4>Contents</h4>
+    <ol>
+      <li><a href="#setting">Setting and notation</a></li>
+      <li><a href="#latent">Flow matching with a latent variable</a></li>
+      <li><a href="#closed-form">The closed-form minimizer</a></li>
+      <li><a href="#bridge">The Gaussian bridge: FreeFM</a></li>
+      <li><a href="#replay">One forecast step is a replay</a></li>
+      <li><a href="#marginals">What is matched: marginals</a></li>
+      <li><a href="#stiffness">Well-posedness and stiffness</a></li>
+      <li><a href="#truncation">Scaling by truncation</a></li>
+      <li><a href="#ergodic">Learning from one trajectory</a></li>
+      <li><a href="#diffusion-maps">A diffusion-maps view</a></li>
+      <li><a href="#experiments">What this explains</a></li>
+      <li><a href="#open">Open questions</a></li>
+      <li><a href="#references">References</a></li>
+    </ol>
+  </nav>
+
+  <main class="body">
+
+    <div class="toc-inline">
+      <h3>Contents</h3>
+      <ol>
+        <li><a href="#setting">Setting and notation</a></li>
+        <li><a href="#latent">Flow matching with a latent variable</a></li>
+        <li><a href="#closed-form">The closed-form minimizer</a></li>
+        <li><a href="#bridge">The Gaussian bridge: FreeFM</a></li>
+        <li><a href="#replay">One forecast step is a replay</a></li>
+        <li><a href="#marginals">What is matched: marginals</a></li>
+        <li><a href="#stiffness">Well-posedness and stiffness</a></li>
+        <li><a href="#truncation">Scaling by truncation</a></li>
+        <li><a href="#ergodic">Learning from one trajectory</a></li>
+        <li><a href="#diffusion-maps">A diffusion-maps view</a></li>
+        <li><a href="#experiments">What this explains</a></li>
+        <li><a href="#open">Open questions</a></li>
+        <li><a href="#references">References</a></li>
+      </ol>
+    </div>
+
+    <div class="key-idea">
+      <p><strong>In one paragraph:</strong> on a finite set of observed transitions, the flow matching objective has an exact
+      minimizer: a posterior-weighted average of per-transition velocities (Theorem 3.1). For the Gaussian bridge path it is a
+      linear term plus softmax attention over the transitions, equivalently "replay plus a score correction" (Section 4). One
+      forecast step moves the state by an attention-weighted integral of per-transition velocities whose time integrals are
+      exactly the stored increments: a single transition is replayed exactly for every bandwidth, and a dominant one
+      approximately (Section 5). The
+      field is smooth and globally Lipschitz, but its Jacobian is an attention covariance divided by $c_t^2$, which is the
+      source of stiffness (Section 7). Truncating attention to the nearest transitions has a computable error bound
+      (Section 8), and the construction is consistent along a single long ergodic trajectory (Section 9).</p>
+    </div>
+
+    <p><strong>How to read this page.</strong> Statements are in boxes. The tag on each box says where it comes from:
+    <span class="src-inline">Paper</span> marks a result of <a class="cite-ref" href="#ref-1">[1]</a>, numbered as in the paper where it has a number;
+    <span class="src-inline">Added here</span> marks a small refinement or consequence that follows from the same arguments
+    and is proved in full on this page. Proofs are hidden to keep the page readable; open them one at a time, or all at once:</p>
+    <div class="proof-tools" role="group" aria-label="Proofs">
+      <span>All proofs:</span>
+      <button type="button" data-proofs="show">Show all</button>
+      <button type="button" data-proofs="hide">Hide all</button>
+    </div>
+
+    <!-- 1 -->
+    <h2 id="setting"><span class="num">1.</span>Setting and notation</h2>
+    <p>
+      We observe a system at discrete times and collect $M$ one-step transitions, pairs of consecutive states from one
+      trajectory or from many: $\mathcal{D}_M = \{(x_0^{(j)}, x_1^{(j)})\}_{j=1}^M \subset \mathbb{R}^d \times \mathbb{R}^d$.
+      In practice the states are often delay-embedded vectors, as in the FreeFM Lab app. A forecast step runs a flow in an
+      auxiliary <em>flow time</em> $t \in [0,1]$, which is unrelated to physical time. Nothing is assumed about how the data
+      were generated until Section 9.
+    </p>
+    <div class="table-wrap">
+      <table class="notation">
+        <thead><tr><th>Symbol</th><th>Meaning</th></tr></thead>
+        <tbody>
+          <tr><td>$x_0^{(j)},\ x_1^{(j)}$</td><td>a stored state and its successor (the paper writes $X_1^{(j)}, X_2^{(j)}$)</td></tr>
+          <tr><td>$\Delta^{(j)} = x_1^{(j)} - x_0^{(j)}$</td><td>stored increment</td></tr>
+          <tr><td>$m_t^{(j)} = (1-t)\,x_0^{(j)} + t\,x_1^{(j)}$</td><td>bridge mean</td></tr>
+          <tr><td>$c_t^2 = \sigma_{\min}^2 + \sigma^2 t(1-t)$</td><td>bridge variance, with $\sigma_{\min} &gt; 0$ and $\sigma \ge 0$</td></tr>
+          <tr><td>$G_t = \dot c_t / c_t = \dfrac{\sigma^2(1-2t)}{2c_t^2}$</td><td>scalar linear rate (the paper writes $G_t = g(t) I_d$)</td></tr>
+          <tr><td>$\alpha_j(t,z)$</td><td>attention weight of transition $j$ at $(t,z)$; a posterior probability</td></tr>
+          <tr><td>$y_j(t) = \Delta^{(j)} - G_t\, m_t^{(j)}$</td><td>velocity label of transition $j$</td></tr>
+          <tr><td>$\bar a = \sum_j \alpha_j a_j$</td><td>attention-weighted mean of vectors $a_j$</td></tr>
+          <tr><td>$\operatorname{Cov}_\alpha(a,b) = \sum_j \alpha_j (a_j - \bar a)(b_j - \bar b)^\top$</td><td>attention-weighted covariance</td></tr>
+          <tr><td>$\|\cdot\|$</td><td>Euclidean norm on vectors, operator norm on matrices</td></tr>
+        </tbody>
+      </table>
+    </div>
+
+    <!-- 2 -->
+    <h2 id="latent"><span class="num">2.</span>Flow matching with a latent variable</h2>
+    <p>
+      Flow matching (FM) <a class="cite-ref" href="#ref-2">[2]</a> looks for a velocity field $v(t,z)$ whose ODE $\dot z = v(t,z)$ carries a source distribution
+      $p_0$ to a target $p_1$ along a chosen probability path $(p_t)_{t\in[0,1]}$. Conditional flow matching (CFM) builds that
+      path as a mixture: a latent variable $C \sim \pi$ selects a simple conditional path $p_t(\cdot \mid c)$, generated by a
+      known conditional velocity $v(t,z\mid c)$, and $p_t = \sum_c \pi(c)\, p_t(\cdot\mid c)$. With transitions, the latent
+      variable is the transition index.
+    </p>
+
+    <div class="thm defn" id="def-2-1">
+      <p class="thm-head"><b>Definition 2.1</b><span class="thm-name">(Affine conditional path)</span><span class="src">Paper · §2.1</span></p>
+      <p>Let $K$ be a probability density on $\mathbb{R}^d$ and, for each $c$, let $t \mapsto m_t(c) \in \mathbb{R}^d$ and
+      $t \mapsto s_t(c) &gt; 0$ be $C^1$ on $[0,1]$. The affine conditional flow is $\psi_t(\xi \mid c) = m_t(c) + s_t(c)\,\xi$
+      with $\xi \sim K$, and its law has density</p>
+      $$p_t(z \mid c) = s_t(c)^{-d}\, K\!\left(\frac{z - m_t(c)}{s_t(c)}\right).$$
+    </div>
+    <p>(We write $s_t$ for the scale to keep $\sigma$ free for the FreeFM bandwidth.)</p>
+
+    <div class="thm" id="lem-2-2">
+      <p class="thm-head"><b>Lemma 2.2</b><span class="thm-name">(Velocity of an affine path)</span><span class="src">Paper · §2.1</span></p>
+      <p>The field $v(t,z\mid c) = a_t(c)\,z + b_t(c)$ with</p>
+      $$\begin{gathered} a_t(c) = \frac{\dot s_t(c)}{s_t(c)}, \\ b_t(c) = \dot m_t(c) - a_t(c)\, m_t(c), \end{gathered}$$
+      <p>generates the flow: $\tfrac{d}{dt}\psi_t(\xi\mid c) = v(t, \psi_t(\xi\mid c)\mid c)$ for every $\xi$. It is the only field with this property.</p>
+    </div>
+    <details class="proof" id="proof-2-2"><summary></summary><div class="proof-body">
+      <p>Differentiate: $\tfrac{d}{dt}\psi_t(\xi\mid c) = \dot m_t + \dot s_t\, \xi$. Since $\xi = (\psi_t - m_t)/s_t$, this equals
+      $\dot m_t + (\dot s_t/s_t)(\psi_t - m_t) = a_t\,\psi_t + b_t$. For uniqueness, note that $\xi \mapsto \psi_t(\xi\mid c)$ is
+      a bijection of $\mathbb{R}^d$ for each $t$, so a generating field is pinned down at every point $z = \psi_t(\xi\mid c)$,
+      that is, everywhere. <span class="qed">∎</span></p>
+    </div></details>
+
+    <div class="thm" id="lem-2-3">
+      <p class="thm-head"><b>Lemma 2.3</b><span class="thm-name">(Mixtures, and why CFM and FM agree)</span><span class="src">Paper · App. B, citing [2, 12]; proof here</span></p>
+      <p>Let $\pi$ be a probability on a finite set $\mathcal{I}$, and suppose each $p_t(\cdot\mid c)$ is a $C^1$ density generated by
+      $v(t,\cdot\mid c)$, in the sense that $\partial_t p_t(\cdot\mid c) + \nabla\cdot\big(p_t(\cdot\mid c)\, v(t,\cdot\mid c)\big) = 0$.
+      Let $p_t = \sum_c \pi(c)\,p_t(\cdot\mid c)$ and, where $p_t(z) &gt; 0$,</p>
+      $$\begin{gathered} v(t,z) = \sum_{c} w_c(t,z)\, v(t,z\mid c), \\ w_c(t,z) = \frac{\pi(c)\, p_t(z\mid c)}{p_t(z)}. \end{gathered}$$
+      <ol>
+        <li>$v$ generates the mixture path: $\partial_t p_t + \nabla\cdot(p_t v) = 0$.</li>
+        <li>Assume $\mathbb{E}\,\|v(t,Z_t\mid C)\|^2 &lt; \infty$. For every field $v'$ with $\mathcal{L}_{\mathrm{FM}}[v'] &lt; \infty$,
+        $\mathcal{L}_{\mathrm{CFM}}[v'] = \mathcal{L}_{\mathrm{FM}}[v'] + \kappa$, where $\kappa$ does not depend on $v'$ and
+        $$\begin{aligned} \mathcal{L}_{\mathrm{CFM}}[v'] &amp;= \mathbb{E}\,\|v'(t,Z_t) - v(t,Z_t\mid C)\|^2, \\ \mathcal{L}_{\mathrm{FM}}[v'] &amp;= \mathbb{E}\,\|v'(t,Z_t) - v(t,Z_t)\|^2, \end{aligned}$$
+        with $t \sim \mathcal{U}[0,1]$, $C \sim \pi$ and $Z_t \sim p_t(\cdot\mid C)$, so that $Z_t \sim p_t$. In particular the two
+        objectives have the same minimizers.</li>
+      </ol>
+    </div>
+    <details class="proof" id="proof-2-3"><summary></summary><div class="proof-body">
+      <p>(1) By the definition of $w_c$, $p_t v = \sum_c \pi(c)\, p_t(\cdot\mid c)\, v(\cdot\mid c)$, an identity that also holds
+      where $p_t = 0$ because then every term vanishes. By linearity,
+      $\partial_t p_t = \sum_c \pi(c)\,\partial_t p_t(\cdot\mid c) = -\sum_c \pi(c)\,\nabla\cdot\big(p_t(\cdot\mid c)\,v(\cdot\mid c)\big) = -\nabla\cdot(p_t v)$.</p>
+      <p>(2) Fix $t$ and expand
+      $\|v' - v(\cdot\mid c)\|^2 = \|v' - v\|^2 + 2\langle v' - v,\, v - v(\cdot\mid c)\rangle + \|v - v(\cdot\mid c)\|^2$.
+      Integrating against $\sum_c \pi(c)\, p_t(z\mid c)\,dz$, the cross term becomes
+      $2\int \big\langle v' - v,\ p_t v - \sum_c \pi(c)\,p_t(\cdot\mid c)\,v(\cdot\mid c) \big\rangle\, dz = 0$ by the identity
+      above (it is finite by Cauchy–Schwarz, since $v$ itself is square-integrable by Jensen's inequality). The first term
+      gives the FM integrand at time $t$, and the last does not involve $v'$. Integrating over
+      $t$ proves the claim. <span class="qed">∎</span></p>
+    </div></details>
+    <p class="means"><b>What it means.</b> CFM is what one trains in practice, because the conditional velocities are known.
+    Lemma 2.3 says its minimizer is the marginal field $v$, which really does generate the mixture path. So a perfectly expressive
+    network trained with CFM learns $v$, and the question "what does FM learn from finite data?" reduces to computing $v$ (see also <a class="cite-ref" href="#ref-12">[12]</a>).</p>
+
+    <!-- 3 -->
+    <h2 id="closed-form"><span class="num">3.</span>The closed-form minimizer</h2>
+    <p>Take the transitions as the latent variable: $C = J$ uniform on $\{1,\dots,M\}$, with an affine path for each transition
+    (Definition 2.1 with $m_t^{(j)}, s_t^{(j)}$). The <em>empirical</em> CFM objective is</p>
+    $$\begin{aligned} \hat{\mathcal{L}}[v'] &amp;= \frac{1}{M}\sum_{j=1}^M \int_0^1 \ell_j(t)\, dt, \\ \ell_j(t) &amp;= \mathbb{E}_{Z\sim p_t(\cdot\mid j)} \big\|v'(t,Z) - v(t,Z\mid j)\big\|^2 . \end{aligned}$$
+
+    <div class="thm" id="thm-3-1">
+      <p class="thm-head"><b>Theorem 3.1</b><span class="thm-name">(Closed-form empirical FM)</span><span class="src">Paper · Theorem 1</span></p>
+      <p>Assume $K$ has a finite second moment (true for the Gaussian), so that $\hat{\mathcal{L}}$ is finite at the field below.
+      Then $\hat{\mathcal{L}}$ is minimized by</p>
+      $$\begin{gathered} \hat v(t,z) = \sum_{j=1}^M w_j(t,z)\,\big(a_t^{(j)} z + b_t^{(j)}\big), \\ w_j(t,z) = \frac{p_t(z\mid j)}{\sum_{k=1}^M p_t(z\mid k)}, \end{gathered}$$
+      <p>with $a_t^{(j)}, b_t^{(j)}$ from Lemma 2.2. Any two minimizers agree for $dt \otimes \hat p_t(z)\,dz$-almost every
+      $(t,z)$, where $\hat p_t = \frac1M \sum_j p_t(\cdot\mid j)$. Equivalently,
+      $\hat v(t,z) = \mathbb{E}\big[v(t,Z_t\mid J) \mid Z_t = z\big]$ and $w_j(t,z) = \mathbb{P}(J = j \mid Z_t = z)$.</p>
+    </div>
+    <details class="proof" id="proof-3-1"><summary></summary><div class="proof-body">
+      <p>Fix $t$. The integrand of $\hat{\mathcal{L}}$ at time $t$ is
+      $\int F_z\big(v'(t,z)\big)\,dz$ with $F_z(u) = \sum_j \lambda_j(z)\,\|u - v(t,z\mid j)\|^2$ and $\lambda_j(z) = p_t(z\mid j)/M \ge 0$.
+      If $\Lambda(z) = \sum_j \lambda_j(z) &gt; 0$, then $F_z$ is a strictly convex quadratic in $u \in \mathbb{R}^d$ with
+      gradient $2\sum_j \lambda_j(z)\,(u - v(t,z\mid j))$, which vanishes only at
+      $u = \sum_j (\lambda_j/\Lambda)\, v(t,z\mid j) = \sum_j w_j(t,z)\, v(t,z\mid j)$. So for every measurable $v'$,
+      $F_z(v'(t,z)) \ge F_z(\hat v(t,z))$ pointwise, with equality only where $v'(t,z) = \hat v(t,z)$ or $\Lambda(z) = 0$.
+      Integrating in $z$ and $t$ gives $\hat{\mathcal{L}}[v'] \ge \hat{\mathcal{L}}[\hat v]$, with equality if and only if
+      $v' = \hat v$ almost everywhere with respect to $dt\otimes\hat p_t(z)\,dz$ (note $\hat p_t = \Lambda$). Finally,
+      by Bayes' rule with the uniform prior, $\mathbb{P}(J=j\mid Z_t=z) = p_t(z\mid j)/\sum_k p_t(z\mid k) = w_j(t,z)$, which gives the
+      conditional-expectation form. <span class="qed">∎</span></p>
+    </div></details>
+    <p class="means"><b>What it means.</b> A perfectly expressive FM model trained on these transitions has a known target that
+    can be evaluated by a sum over the data, at a cost of $O(Md)$ per evaluation, with no training. The weights are Bayes
+    posteriors: "which transition's path is most likely to pass through $z$ at time $t$?" This is what makes the paper's
+    title question well posed. The ideal model is explicit, so any behaviour of a trained network beyond it comes from the
+    network and its training, not from the objective. Bertrand et al. <a class="cite-ref" href="#ref-3">[3]</a> make the same point for images, where closed-form samplers reproduce training examples unless they are smoothed <a class="cite-ref" href="#ref-4">[4,</a> <a class="cite-ref" href="#ref-14">14]</a>.</p>
+
+    <!-- 4 -->
+    <h2 id="bridge"><span class="num">4.</span>The Gaussian bridge: FreeFM</h2>
+
+    <div class="thm defn" id="def-4-1">
+      <p class="thm-head"><b>Definition 4.1</b><span class="thm-name">(Gaussian bridge path)</span><span class="src">Paper · §2.3, from <a class="cite-ref" href="#ref-5">[5]</a></span></p>
+      <p>For transition $j$, let $Z_t^{(j)} = m_t^{(j)} + c_t\,\xi$ with $\xi \sim \mathcal{N}(0, I_d)$ and
+      $c_t^2 = \sigma_{\min}^2 + \sigma^2 t(1-t)$. This is Definition 2.1 with $K$ the standard Gaussian and the
+      <em>same</em> scale $s_t^{(j)} = c_t$ for every $j$. It starts at $\mathcal{N}(x_0^{(j)}, \sigma_{\min}^2 I_d)$, widens
+      in the middle, and ends at $\mathcal{N}(x_1^{(j)}, \sigma_{\min}^2 I_d)$.</p>
+    </div>
+
+    <div class="thm" id="prop-4-2">
+      <p class="thm-head"><b>Proposition 4.2</b><span class="thm-name">(The FreeFM velocity field)</span><span class="src">Paper · Proposition 1</span></p>
+      <p>For the Gaussian bridge path, the minimizer of Theorem 3.1 is</p>
+      $$\begin{gathered} \hat v(t,z) = G_t\, z + \sum_{j=1}^M \alpha_j(t,z)\, y_j(t), \\
+        \alpha_j(t,z) = \frac{e^{-\|z - m_t^{(j)}\|^2 / 2c_t^2}}{\sum_{k=1}^M e^{-\|z - m_t^{(k)}\|^2 / 2c_t^2}}, \end{gathered}$$
+      <p>with $G_t = \sigma^2(1-2t)/(2c_t^2)$ and $y_j(t) = \Delta^{(j)} - G_t\, m_t^{(j)}$.</p>
+    </div>
+    <details class="proof" id="proof-4-2"><summary></summary><div class="proof-body">
+      <p>By Lemma 2.2, $a_t^{(j)} = \dot c_t / c_t$. Differentiating $c_t^2 = \sigma_{\min}^2 + \sigma^2 t(1-t)$ gives
+      $2c_t\dot c_t = \sigma^2(1-2t)$, so $a_t^{(j)} = \sigma^2(1-2t)/(2c_t^2) = G_t$ for every $j$, and
+      $b_t^{(j)} = \dot m_t^{(j)} - G_t m_t^{(j)} = \Delta^{(j)} - G_t m_t^{(j)} = y_j(t)$. Because all transitions share the
+      scale $c_t$, the Gaussian normalizing constants $(2\pi c_t^2)^{-d/2}$ cancel in $w_j$, leaving the softmax $\alpha_j$.
+      Theorem 3.1 then gives $\hat v = \sum_j \alpha_j (G_t z + y_j) = G_t z + \sum_j \alpha_j y_j$, since $\sum_j \alpha_j = 1$.
+      <span class="qed">∎</span></p>
+    </div></details>
+
+    <div class="thm" id="cor-4-3">
+      <p class="thm-head"><b>Corollary 4.3</b><span class="thm-name">(Replay plus a score correction)</span><span class="src">Paper · §2.3</span></p>
+      <p>Let $\bar m_t(z) = \sum_j \alpha_j(t,z)\, m_t^{(j)}$ and $\hat p_t = \frac1M\sum_j \mathcal{N}(m_t^{(j)}, c_t^2 I_d)$. Then</p>
+      $$\begin{gathered} \hat v(t,z) = \underbrace{\sum_{j=1}^M \alpha_j(t,z)\,\Delta^{(j)}}_{\text{replay}} \;+\; \underbrace{G_t\,\big(z - \bar m_t(z)\big)}_{\text{score correction}}, \\
+        G_t\,\big(z - \bar m_t(z)\big) = -\frac{\sigma^2(1-2t)}{2}\,\nabla \log \hat p_t(z). \end{gathered}$$
+    </div>
+    <details class="proof" id="proof-4-3"><summary></summary><div class="proof-body">
+      <p>Substitute $y_j = \Delta^{(j)} - G_t m_t^{(j)}$ into Proposition 4.2 and use $\sum_j\alpha_j = 1$. For the score, write
+      $\hat p_t(z) \propto \sum_j \pi_j(z)$ with $\pi_j(z) = \exp(-\|z - m_t^{(j)}\|^2/2c_t^2)$. Then
+      $\nabla \log \hat p_t = \sum_j \pi_j \nabla\log\pi_j \big/ \sum_k \pi_k = -\sum_j \alpha_j (z - m_t^{(j)})/c_t^2 = -(z - \bar m_t)/c_t^2$.
+      Multiplying by $-G_t c_t^2 = -\sigma^2(1-2t)/2$ gives the identity. <span class="qed">∎</span></p>
+    </div></details>
+
+    <figure>
+      <img src="../figures/schedule.png" alt="Left: the bandwidth c_t over flow time for two settings. Right: the coefficient G_t, positive for t below one half and negative above." loading="lazy" width="1680" height="570">
+      <figcaption><strong>The two schedules in Proposition 4.2.</strong> Left: the attention temperature $c_t$. Right: the rate
+      $G_t$, positive (spreading) for $t &lt; \tfrac12$ and negative (contracting) for $t &gt; \tfrac12$. Same figure as in the main post.</figcaption>
+    </figure>
+
+    <div class="thm" id="prop-4-4">
+      <p class="thm-head"><b>Proposition 4.4</b><span class="thm-name">(The two limits)</span><span class="src">Paper · §2.3 (informal); precise version here</span></p>
+      <ol>
+        <li><strong>Vanishing correction.</strong> As $\sigma \to 0$ with $\sigma_{\min}$ fixed, $\sup_t |G_t| \le \sigma^2/(2\sigma_{\min}^2) \to 0$ and
+        $\hat v(t,z) \to \sum_j \alpha_j^{0}(t,z)\,\Delta^{(j)}$, where $\alpha^0$ is the softmax with fixed bandwidth $\sigma_{\min}$:
+        kernel-weighted replay.</li>
+        <li><strong>Hard replay.</strong> Let $\sigma_{\min}, \sigma \to 0$ with $\sigma/\sigma_{\min} = r$ fixed. Then $G_t$ does not
+        change, and at any $(t,z)$ with a unique nearest bridge mean $m_t^{(j^*)}$,
+        $\hat v(t,z) \to \Delta^{(j^*)} + G_t\,(z - m_t^{(j^*)})$: the conditional velocity of the nearest bridge alone.</li>
+      </ol>
+    </div>
+    <details class="proof" id="proof-4-4"><summary></summary><div class="proof-body">
+      <p>(1) $|G_t| = \sigma^2|1-2t|/(2c_t^2) \le \sigma^2/(2\sigma_{\min}^2)$ because $c_t \ge \sigma_{\min}$ and $|1-2t| \le 1$.
+      The weights depend continuously on $c_t^2 \to \sigma_{\min}^2$. Use Corollary 4.3, where the correction is at most
+      $|G_t|\,\|z - \bar m_t\|$ and $\bar m_t$ stays bounded.</p>
+      <p>(2) With $\sigma = r\sigma_{\min}$, $G_t = r^2(1-2t)/\big(2(1 + r^2 t(1-t))\big)$ is independent of $\sigma_{\min}$. The
+      softmax temperature $2c_t^2 = 2\sigma_{\min}^2(1 + r^2 t(1-t)) \to 0$. Since the minimizer of $j\mapsto\|z - m_t^{(j)}\|$ is
+      unique, $\alpha_j \to \mathbf{1}\{j = j^*\}$. Writing $\hat v = \sum_j \alpha_j\,\big(\Delta^{(j)} + G_t(z - m_t^{(j)})\big)$
+      gives the limit. <span class="qed">∎</span></p>
+    </div></details>
+    <p class="means"><b>What it means.</b> This makes "trajectory replay" precise. The first term averages stored one-step moves by
+    similarity; the second nudges particles against ($t &lt; \tfrac12$) and then along ($t &gt; \tfrac12$) the score of the
+    bridge mixture. The bandwidths interpolate between nearest-neighbour replay and kernel-smoothed replay. They are exactly
+    the two numbers FreeFM Lab chooses from data.</p>
+
+    <!-- 5 -->
+    <h2 id="replay"><span class="num">5.</span>One forecast step is a replay</h2>
+    <p>
+      To forecast from a state $x$, FreeFM draws $Z_0 \sim \mathcal{N}(x, \sigma_{\min}^2 I_d)$, solves $\dot Z_t = \hat v(t, Z_t)$
+      on $[0,1]$, and takes $Z_1$ as a sample of the next state. Repeating this with many particles gives an ensemble. This
+      section describes the one-step map exactly. Write $h(t,z) = \sum_j \alpha_j(t,z)\,y_j(t)$, so that $\hat v = G_t z + h$.
+    </p>
+
+    <div class="thm" id="prop-5-1">
+      <p class="thm-head"><b>Proposition 5.1</b><span class="thm-name">(Duhamel representation)</span><span class="src">Paper · App. E</span></p>
+      <p>The linear part has fundamental solution $\Phi(t,s) = c_t / c_s$, and every solution satisfies</p>
+      $$Z_t = \frac{c_t}{c_0}\, Z_0 + \int_0^t \frac{c_t}{c_s}\, h(s, Z_s)\, ds .$$
+      <p>In particular, since $c_0 = c_1 = \sigma_{\min}$: $\;Z_1 = Z_0 + \displaystyle\int_0^1 \frac{\sigma_{\min}}{c_s}\, h(s,Z_s)\,ds$.</p>
+    </div>
+    <details class="proof" id="proof-5-1"><summary></summary><div class="proof-body">
+      <p>Since $G_t = \dot c_t/c_t = \tfrac{d}{dt}\log c_t$, $\exp\int_s^t G_r\,dr = c_t/c_s$. Then
+      $\tfrac{d}{dt}(Z_t/c_t) = \big(\dot Z_t - G_t Z_t\big)/c_t = h(t,Z_t)/c_t$. Integrating from $0$ to $t$ and multiplying by
+      $c_t$ gives the formula. <span class="qed">∎</span></p>
+    </div></details>
+
+    <div class="thm" id="thm-5-2">
+      <p class="thm-head"><b>Theorem 5.2</b><span class="thm-name">(Exact replay identity)</span><span class="src added">Added here, from App. E</span></p>
+      <p>Let $\tilde m_s^{(j)} = (\sigma_{\min}/c_s)\, m_s^{(j)}$. Every solution satisfies</p>
+      $$Z_1 - Z_0 = \sum_{j=1}^M \int_0^1 \alpha_j(s, Z_s)\, \dot{\tilde m}_s^{(j)}\, ds,$$
+      <p>and the intrinsic velocities integrate to the stored increments: $\int_0^1 \dot{\tilde m}_s^{(j)}\, ds = \Delta^{(j)}$.</p>
+    </div>
+    <details class="proof" id="proof-5-2"><summary></summary><div class="proof-body">
+      <p>By the quotient rule,
+      $\dot{\tilde m}_s^{(j)} = \sigma_{\min}\big(\dot m_s^{(j)} c_s - m_s^{(j)}\dot c_s\big)/c_s^2 = (\sigma_{\min}/c_s)\big(\Delta^{(j)} - G_s m_s^{(j)}\big) = (\sigma_{\min}/c_s)\,y_j(s)$.
+      Hence $(\sigma_{\min}/c_s)\,h(s,z) = \sum_j \alpha_j(s,z)\,\dot{\tilde m}_s^{(j)}$, and Proposition 5.1 gives the first identity.
+      For the second, $\tilde m_1^{(j)} - \tilde m_0^{(j)} = (\sigma_{\min}/c_1)\,x_1^{(j)} - (\sigma_{\min}/c_0)\,x_0^{(j)} = x_1^{(j)} - x_0^{(j)}$,
+      because $c_0 = c_1 = \sigma_{\min}$. <span class="qed">∎</span></p>
+      <p>The paper's co-moving form of Proposition 5.1 (App. E) already contains the first identity in disguise; the two
+      observations that make it explicit are $\Phi(1,0) = c_1/c_0 = 1$ and $\int_0^1 \dot{\tilde m}_s^{(j)}\,ds = \Delta^{(j)}$.</p>
+    </div></details>
+
+    <div class="thm" id="cor-5-3">
+      <p class="thm-head"><b>Corollary 5.3</b><span class="thm-name">(A dominant transition is replayed)</span><span class="src added">Added here</span></p>
+      <ol>
+        <li>If $M = 1$, then for every $\sigma \ge 0$: $Z_1 = Z_0 + \Delta^{(1)}$, and
+        $Z_t - m_t^{(1)} = (c_t/\sigma_{\min})\,(Z_0 - x_0^{(1)})$ for all $t$. So $\mathcal{N}(x_0^{(1)}, \sigma_{\min}^2 I_d)$ is
+        carried exactly onto $\mathcal{N}(x_1^{(1)}, \sigma_{\min}^2 I_d)$.</li>
+        <li>For general $M$ and any $j$,
+        $$\begin{aligned} \big\|Z_1 - Z_0 - \Delta^{(j)}\big\| \le \int_0^1 &amp;\big(1 - \alpha_j(s,Z_s)\big) \\ &amp;\times \max_k \big\|\dot{\tilde m}_s^{(k)} - \dot{\tilde m}_s^{(j)}\big\|\, ds . \end{aligned}$$</li>
+      </ol>
+    </div>
+    <details class="proof" id="proof-5-3"><summary></summary><div class="proof-body">
+      <p>(1) With $M=1$, $\alpha_1 \equiv 1$ and Theorem 5.2 gives $Z_1 - Z_0 = \Delta^{(1)}$. Also
+      $\tfrac{d}{dt}(Z_t - m_t^{(1)}) = G_t Z_t + \Delta^{(1)} - G_t m_t^{(1)} - \Delta^{(1)} = G_t\,(Z_t - m_t^{(1)})$, so
+      $Z_t - m_t^{(1)} = (c_t/c_0)(Z_0 - m_0^{(1)})$ by Proposition 5.1.</p>
+      <p>(2) By Theorem 5.2 and $\sum_k \alpha_k = 1$,
+      $Z_1 - Z_0 - \Delta^{(j)} = \int_0^1 \big(\sum_k \alpha_k \dot{\tilde m}_s^{(k)} - \dot{\tilde m}_s^{(j)}\big)\,ds = \int_0^1 \sum_{k\ne j} \alpha_k\,\big(\dot{\tilde m}_s^{(k)} - \dot{\tilde m}_s^{(j)}\big)\,ds$.
+      Take norms and use $\sum_{k \ne j}\alpha_k = 1 - \alpha_j$. <span class="qed">∎</span></p>
+    </div></details>
+
+    <div class="thm" id="cor-5-4">
+      <p class="thm-head"><b>Corollary 5.4</b><span class="thm-name">(No mid-path spread: a convex combination of increments)</span><span class="src">Paper · App. E</span></p>
+      <p>If $\sigma = 0$, then $Z_1 = Z_0 + \sum_j \beta_j\, \Delta^{(j)}$ with $\beta_j = \int_0^1 \alpha_j(s, Z_s)\,ds \ge 0$ and $\sum_j \beta_j = 1$.</p>
+    </div>
+    <details class="proof" id="proof-5-4"><summary></summary><div class="proof-body">
+      <p>With $\sigma = 0$, $c_s \equiv \sigma_{\min}$, so $\tilde m_s^{(j)} = m_s^{(j)}$ and $\dot{\tilde m}_s^{(j)} = \Delta^{(j)}$ is constant
+      in $s$. Theorem 5.2 gives the formula, and $\sum_j \beta_j = \int_0^1 \sum_j \alpha_j\, ds = 1$. <span class="qed">∎</span></p>
+    </div></details>
+
+    <div class="thm" id="prop-5-5">
+      <p class="thm-head"><b>Proposition 5.5</b><span class="thm-name">(Translation equivariance)</span><span class="src added">Added here</span></p>
+      <p>If every stored state is shifted by $a \in \mathbb{R}^d$, the new field satisfies $\hat v_a(t, z + a) = \hat v(t,z)$, so the
+      one-step map commutes with translations. Consequently the identity of Theorem 5.2 also holds with $\tilde m_s^{(j)}$
+      replaced by $(\sigma_{\min}/c_s)(m_s^{(j)} - a)$, for any $a$; when $\sigma &gt; 0$, the per-transition terms depend on $a$,
+      but their sum does not.</p>
+    </div>
+    <details class="proof" id="proof-5-5"><summary></summary><div class="proof-body">
+      <p>Shifting changes $m_t^{(j)} \mapsto m_t^{(j)} + a$ and leaves $\Delta^{(j)}$ unchanged. The weights depend only on
+      $z - m_t^{(j)}$, so they are unchanged at $z + a$, and
+      $G_t(z+a) + \sum_j \alpha_j\big(\Delta^{(j)} - G_t(m_t^{(j)} + a)\big) = \hat v(t,z)$. For the second claim, the two versions
+      of the integrand differ by $\sum_j\alpha_j \tfrac{d}{ds}\big(\sigma_{\min}/c_s\big)(-a) = -a\,\tfrac{d}{ds}(\sigma_{\min}/c_s)$, whose integral
+      over $[0,1]$ is $-a\,(\sigma_{\min}/c_1 - \sigma_{\min}/c_0) = 0$. Each $\tilde m^{(j)}$ still integrates to $\Delta^{(j)}$ by the
+      same computation as before. When $\sigma &gt; 0$, $\sigma_{\min}/c_s$ is not constant, so individual terms change with $a$.
+      <span class="qed">∎</span></p>
+    </div></details>
+
+    <div class="key-idea">
+      <p><strong>What Section 5 says about forecasting.</strong> A FreeFM step moves the current state by stored moves, weighted
+      by attention along the path. When one transition dominates throughout, the step replays its increment almost exactly,
+      for any $\sigma$ (Corollary 5.3). With $\sigma = 0$ the step is literally a convex combination of stored increments
+      (Corollary 5.4). Two consequences:</p>
+      <ul>
+        <li><strong>Old moves, new places.</strong> Increments are added to the <em>current</em> state, so forecasts can leave the
+        range of the data (in FreeFM Lab, the Beijing PM2.5 example can dip below zero). FreeFM cannot, however, produce a kind
+        of move it has never seen. That is why the app checks whether the current state is familiar.</li>
+        <li><strong>Credit to past moments.</strong> The app's "Why this forecast?" view averages the attention weights over
+        integration steps and particles. For $\sigma = 0$ that is the Euler approximation of the $\beta_j$ of Corollary 5.4,
+        averaged over particles. The app always uses $\sigma &gt; 0$, where these averages summarise the weights in Theorem 5.2;
+        Proposition 5.5 shows that an exact per-transition split is then not canonical, so the view is a summary, not an exact
+        decomposition.</li>
+      </ul>
+    </div>
+
+    <!-- 6 -->
+    <h2 id="marginals"><span class="num">6.</span>What is matched: marginals</h2>
+    <p>
+      FM is a regression onto conditional expectations, which is a deterministic version of Markovian projection. For Itô processes the classical
+      statement is Gyöngy's theorem <a class="cite-ref" href="#ref-6">[6]</a>: the one-time marginals of $dX_t = b_t\,dt + \Sigma_t\,dW_t$ (with adapted, possibly
+      non-Markov coefficients) are reproduced by a Markov diffusion with drift $\mathbb{E}[b_t\mid X_t = x]$ and diffusion matrix
+      $\mathbb{E}[\Sigma_t\Sigma_t^\top \mid X_t = x]$, under nondegeneracy and integrability conditions. The zero-noise version
+      is what FM uses.
+    </p>
+
+    <div class="thm" id="prop-6-1">
+      <p class="thm-head"><b>Proposition 6.1</b><span class="thm-name">(Deterministic Markovian projection)</span><span class="src">Paper · App. B, made precise here</span></p>
+      <p>Let $(X_t)_{t\in[0,1]}$ have absolutely continuous paths with $\mathbb{E}\|X_0\| &lt; \infty$ and
+      $\mathbb{E}\int_0^1 \|\dot X_t\|\,dt &lt; \infty$. Let $\mu_t$ be the law of $X_t$, and let $v$ be Borel with
+      $v(t, X_t) = \mathbb{E}[\dot X_t \mid X_t]$ almost surely, for almost every $t$.</p>
+      <ol>
+        <li>$(\mu_t)$ solves the continuity equation $\partial_t \mu_t + \nabla\cdot(\mu_t v) = 0$ weakly.</li>
+        <li>If moreover $v$ is continuous and Lipschitz in $x$, uniformly in $t$, and $Y$ solves $\dot Y_t = v(t, Y_t)$ with
+        $Y_0 \sim \mu_0$, then $Y_t \sim \mu_t$ for all $t \in [0,1]$.</li>
+      </ol>
+    </div>
+    <details class="proof" id="proof-6-1"><summary></summary><div class="proof-body">
+      <p>(1) For $\varphi \in C_c^\infty(\mathbb{R}^d)$, absolute continuity gives
+      $\varphi(X_t) - \varphi(X_0) = \int_0^t \nabla\varphi(X_s)\cdot\dot X_s\,ds$. Since $\nabla\varphi$ is bounded and $\dot X$ is
+      integrable, we may take expectations and use Fubini and the tower property:
+      $\int\varphi\,d\mu_t - \int\varphi\,d\mu_0 = \int_0^t \mathbb{E}\big[\nabla\varphi(X_s)\cdot\mathbb{E}[\dot X_s\mid X_s]\big]\,ds = \int_0^t\!\!\int \nabla\varphi\cdot v(s,\cdot)\,d\mu_s\,ds$.
+      This is the weak form of the continuity equation, and $\int_0^1\!\int\|v\|\,d\mu_s\,ds \le \mathbb{E}\int_0^1\|\dot X_s\|\,ds &lt; \infty$.</p>
+      <p>(2) The same computation with $\dot Y_s = v(s,Y_s)$ shows that the laws $\nu_t$ of $Y_t$ solve the same equation, with
+      $\nu_0 = \mu_0$. Both families are narrowly continuous in $t$, since the paths are continuous, and have finite first moments,
+      since $v$ has linear growth. For a velocity field that is Lipschitz in $x$ uniformly in $t$, the continuity equation has a
+      unique such solution for a given initial law: the push-forward of $\mu_0$ by the flow <a class="cite-ref" href="#ref-7">[7, §8.1]</a>. Hence $\nu_t = \mu_t$.
+      <span class="qed">∎</span></p>
+    </div></details>
+
+    <div class="thm" id="cor-6-2">
+      <p class="thm-head"><b>Corollary 6.2</b><span class="thm-name">(FreeFM transports the start mixture onto the end mixture)</span><span class="src">Paper · App. B, via [12]; proof here</span></p>
+      <p>Draw $J$ uniformly from $\{1,\dots,M\}$ and $Z_0 \sim \mathcal{N}(x_0^{(J)}, \sigma_{\min}^2 I_d)$. The solution of
+      $\dot Z_t = \hat v(t, Z_t)$ satisfies $Z_t \sim \hat p_t$ for every $t$. In particular
+      $Z_1 \sim \frac1M\sum_j \mathcal{N}(x_1^{(j)}, \sigma_{\min}^2 I_d)$.</p>
+    </div>
+    <details class="proof" id="proof-6-2"><summary></summary><div class="proof-body">
+      <p>Let $X_t = m_t^{(J)} + c_t\,\xi$ with $\xi \sim \mathcal{N}(0,I_d)$ independent of $J$, so $X_t \sim \hat p_t$ and
+      $\dot X_t = \Delta^{(J)} + \dot c_t\,\xi$, which is integrable. Given $J = j$ and $X_t = z$, we have
+      $\xi = (z - m_t^{(j)})/c_t$, so $\dot X_t = \Delta^{(j)} + G_t(z - m_t^{(j)})$. By Bayes' rule,
+      $\mathbb{P}(J = j\mid X_t = z) = \alpha_j(t,z)$. Hence $\mathbb{E}[\dot X_t\mid X_t = z] = \hat v(t,z)$. The field $\hat v$
+      is continuous and Lipschitz in $z$ uniformly in $t$ (Theorem 7.5), so Proposition 6.1 applies. <span class="qed">∎</span></p>
+    </div></details>
+    <p class="means"><b>What it means.</b> The proof shows directly that the FreeFM field is the Markovian projection of the bridge
+    mixture. What is guaranteed is the matching of one-time <em>marginals</em>, not of pairs. A particle that starts near
+    $x_0^{(j)}$ need not end near $x_1^{(j)}$; Section 5 is what controls that. A forecast also starts from a single Gaussian
+    $\mathcal{N}(x, \sigma_{\min}^2 I_d)$, not from the whole start mixture, so Corollary 6.2 describes what the field is built to
+    do rather than giving a forecasting guarantee. Finally, iterating the step gives a Markov chain on the state space. When the
+    observed dynamics are not Markov in the raw coordinates, delay embedding restores a Markov state; this is why the Lab uses
+    delays.</p>
+
+    <!-- 7 -->
+    <h2 id="stiffness"><span class="num">7.</span>Well-posedness and stiffness</h2>
+
+    <div class="thm" id="lem-7-1">
+      <p class="thm-head"><b>Lemma 7.1</b><span class="thm-name">(Gradient of the attention weights)</span><span class="src">Paper · App. D</span></p>
+      $$\nabla_z \alpha_j(t,z) = \frac{\alpha_j(t,z)}{c_t^2}\,\big(m_t^{(j)} - \bar m_t(z)\big).$$
+    </div>
+    <details class="proof" id="proof-7-1"><summary></summary><div class="proof-body">
+      <p>With $\pi_j = \exp(-\|z - m_t^{(j)}\|^2/2c_t^2)$ and $\alpha_j = \pi_j/\sum_k\pi_k$, the quotient rule gives
+      $\nabla\alpha_j = \alpha_j\big(\nabla\log\pi_j - \sum_k\alpha_k\nabla\log\pi_k\big)$. Substituting
+      $\nabla\log\pi_j = -(z - m_t^{(j)})/c_t^2$ gives the result. <span class="qed">∎</span></p>
+    </div></details>
+
+    <div class="thm" id="prop-7-2">
+      <p class="thm-head"><b>Proposition 7.2</b><span class="thm-name">(Exact Jacobian)</span><span class="src added">Added here, from App. D</span></p>
+      $$\begin{aligned} \nabla_z \hat v(t,z) &amp;= G_t\, I_d + \frac{1}{c_t^2}\operatorname{Cov}_\alpha\!\big(y(t), m_t\big) \\
+        &amp;= G_t\big(I_d - c_t^{-2}\operatorname{Cov}_\alpha(m_t, m_t)\big) \\ &amp;\quad + c_t^{-2}\operatorname{Cov}_\alpha(\Delta, m_t), \end{aligned}$$
+      <p>where the covariances use the weights $\alpha_j(t,z)$.</p>
+    </div>
+    <details class="proof" id="proof-7-2"><summary></summary><div class="proof-body">
+      <p>By Lemma 7.1, $\nabla_z h = \sum_j y_j\,(\nabla\alpha_j)^\top = c_t^{-2}\sum_j\alpha_j\, y_j\,(m_t^{(j)} - \bar m_t)^\top$. Because
+      $\sum_j\alpha_j(m_t^{(j)} - \bar m_t) = 0$, we may replace $y_j$ by $y_j - \bar y$, which gives $c_t^{-2}\operatorname{Cov}_\alpha(y, m_t)$.
+      Add $\nabla_z(G_t z) = G_t I_d$. The second form follows from $y_j = \Delta^{(j)} - G_t m_t^{(j)}$ and bilinearity of the
+      covariance. <span class="qed">∎</span></p>
+    </div></details>
+
+    <div class="thm" id="thm-7-3">
+      <p class="thm-head"><b>Theorem 7.3</b><span class="thm-name">(Lipschitz bound)</span><span class="src">Paper · Prop. 2, sharpened here</span></p>
+      <p>Let $\rho_m(t)$ and $\rho_\Delta$ be the radii of the smallest balls containing $\{m_t^{(j)}\}_j$ and $\{\Delta^{(j)}\}_j$. Then</p>
+      $$\begin{aligned} \operatorname{Lip}_z \hat v(t,\cdot) &amp;\le \sup_z \|\nabla_z\hat v(t,z)\| \\ &amp;\le |G_t| + \frac{\rho_\Delta\,\rho_m(t) + |G_t|\,\rho_m(t)^2}{c_t^2} \\
+        &amp;\le |G_t| + \frac{\rho_\Delta\,\rho_m(t)}{c_t^2} + \frac{\sigma^2 \rho_m(t)^2}{2c_t^4}. \end{aligned}$$
+      <p>If $\|\Delta^{(j)}\| \le R_1$ and $\|m_t^{(j)}\| \le R_m$ for all $j$, the middle bound is at most
+      $|G_t| + (2R_1R_m + 2|G_t|R_m^2)/c_t^2$, the form in the paper. For fixed $\sigma$, the bound is $O(c_t^{-4})$ as $c_t\to 0$.</p>
+    </div>
+    <details class="proof" id="proof-7-3"><summary></summary><div class="proof-body">
+      <p>The first inequality is the mean value theorem on the convex set $\mathbb{R}^d$. For unit vectors $u, w$ and weights $\alpha$,
+      Cauchy–Schwarz gives $u^\top \operatorname{Cov}_\alpha(a,b)\,w = \sum_j\alpha_j\,\big(u\cdot(a_j - \bar a)\big)\big(w\cdot(b_j - \bar b)\big)
+      \le \big(\sum_j\alpha_j\|a_j - \bar a\|^2\big)^{1/2}\big(\sum_j\alpha_j\|b_j - \bar b\|^2\big)^{1/2}$. The weighted mean minimizes the
+      weighted squared deviation, so $\sum_j\alpha_j\|a_j - \bar a\|^2 \le \sum_j\alpha_j\|a_j - p\|^2 \le \max_j\|a_j - p\|^2$ for every
+      $p$. Choosing $p$ as the centre of the smallest enclosing ball gives $\rho_a^2$. Hence
+      $\|\operatorname{Cov}_\alpha(\Delta, m_t)\| \le \rho_\Delta\rho_m$ and $\|\operatorname{Cov}_\alpha(m_t,m_t)\| \le \rho_m^2$, and
+      Proposition 7.2 with the triangle inequality gives the middle bound. Next, $|G_t| = \sigma^2|1-2t|/(2c_t^2) \le \sigma^2/(2c_t^2)$.
+      Finally, $\rho_\Delta \le R_1$ and $\rho_m \le R_m$ (take $p = 0$), and the paper's constants are larger by a factor of two.
+      <span class="qed">∎</span></p>
+    </div></details>
+
+    <div class="thm" id="prop-7-4">
+      <p class="thm-head"><b>Proposition 7.4</b><span class="thm-name">(Step size for the linear part)</span><span class="src added">Added here</span></p>
+      <p>$\max_{t\in[1/2,1]} |G_t| = \sigma^2/(2\sigma_{\min}^2)$, attained at $t = 1$. Hence forward Euler with step $\Delta t \le 4\sigma_{\min}^2/\sigma^2$
+      is stable for the contracting linear part $\dot z = G_t z$, $t \ge \tfrac12$: the amplification factor $1 + \Delta t\,G_t$
+      lies in $[-1, 1]$ there.</p>
+    </div>
+    <details class="proof" id="proof-7-4"><summary></summary><div class="proof-body">
+      <p>For $t \in [\tfrac12, 1]$, $|G_t| = \sigma^2(2t-1)/\big(2(\sigma_{\min}^2 + \sigma^2 t(1-t))\big)$. The numerator increases and
+      the denominator decreases in $t$, so the maximum is at $t=1$, where it equals $\sigma^2/(2\sigma_{\min}^2)$. If
+      $\Delta t\,|G_t| \le 2$ and $G_t \le 0$, then $1 + \Delta t\, G_t \in [-1,1]$. <span class="qed">∎</span></p>
+    </div></details>
+    <p class="means"><b>What it means.</b> Proposition 7.2 locates the stiffness. If attention concentrates on one transition, the
+    covariances vanish and the Jacobian is just $G_t I_d$, the single-bridge flow of Corollary 5.3. Anything larger needs
+    attention to be split across transitions, and grows with how far apart their bridge means are relative to $c_t$ and how
+    different their increments are: a particle "between" two past moments that move differently. The
+    radii $\rho$, unlike the norms $R$, do not change when the data are shifted, which matches Proposition 5.5. For
+    $t &lt; \tfrac12$ the linear part expands, but so does the exact flow, so that growth is not a numerical artefact. Proposition
+    7.4 is a simple sufficient condition for the linear part only; the attention term can add stiffness of its own (Theorem 7.3).</p>
+
+    <div class="thm" id="thm-7-5">
+      <p class="thm-head"><b>Theorem 7.5</b><span class="thm-name">(Global well-posedness)</span><span class="src">Paper · App. E, extended here</span></p>
+      <p>Let $\sigma_{\min} &gt; 0$. Then $\hat v$ is $C^\infty$ on $[0,1]\times\mathbb{R}^d$, Lipschitz in $z$ uniformly in $t$,
+      and of linear growth. For every $Z_0$ the ODE $\dot Z_t = \hat v(t,Z_t)$ has a unique solution on $[0,1]$. The one-step map
+      $Z_0 \mapsto Z_1$ is a $C^\infty$ diffeomorphism of $\mathbb{R}^d$ with Lipschitz constant at most $\exp\int_0^1 L_t\,dt$,
+      where $L_t$ is the bound of Theorem 7.3.</p>
+    </div>
+    <details class="proof" id="proof-7-5"><summary></summary><div class="proof-body">
+      <p>Since $c_t \ge \sigma_{\min} &gt; 0$ and $c_t^2$ is a polynomial in $t$, the weights $\alpha_j$ and $G_t$, and hence $\hat v$, are
+      $C^\infty$ in $(t,z)$. Theorem 7.3 with $c_t \ge \sigma_{\min}$ bounds $L_t$ uniformly in $t$. Linear growth holds because
+      $\|\hat v(t,z)\| \le |G_t|\,\|z\| + \max_j\|y_j(t)\|$, and both coefficients are bounded on $[0,1]$. The global
+      Picard–Lindelöf theorem gives a unique solution on $[0,1]$ for every initial value. Grönwall's inequality gives
+      $\|Z_1 - Z_1'\| \le e^{\int_0^1 L_t\,dt}\,\|Z_0 - Z_0'\|$. Solving backwards in time from $t = 1$ inverts the map, and
+      smooth dependence on initial data for smooth fields <a class="cite-ref" href="#ref-15">[15]</a> makes both directions $C^\infty$. <span class="qed">∎</span></p>
+    </div></details>
+    <p class="means"><b>What it means.</b> Each forecast step is a well-defined, invertible, smooth map: distinct particles never
+    merge in a single step, although the cloud can contract strongly. The theorem says nothing about <em>iterating</em> the step.
+    A multi-step rollout can still drift or blow up for a poor choice of bandwidths, which is why FreeFM Lab checks multi-step
+    stability before accepting a pair $(\sigma_{\min}, \sigma)$.</p>
+
+    <!-- 8 -->
+    <h2 id="truncation"><span class="num">8.</span>Scaling by truncation</h2>
+    <p>Evaluating $\hat v$ costs $O(Md)$. Since the weights decay like Gaussians in distance, one can keep only a set $I$ of
+    transitions, for example the $R$ nearest, and renormalize:
+    $\hat v_I(t,z) = G_t z + \sum_{j\in I}\alpha_j y_j \big/ S_I$, where $S_I = \sum_{j\in I}\alpha_j(t,z)$.</p>
+
+    <div class="thm" id="prop-8-1">
+      <p class="thm-head"><b>Proposition 8.1</b><span class="thm-name">(Truncation error)</span><span class="src">Paper · Prop. 3, sharpened here</span></p>
+      $$\begin{aligned} \big\|\hat v(t,z) - \hat v_I(t,z)\big\| &amp;= (1 - S_I)\,\big\|\bar y_{I^c} - \bar y_I\big\| \\ &amp;\le (1 - S_I)\,\operatorname{diam}\{y_j(t)\}_j \\ &amp;\le 2\max_j\|y_j(t)\|\,(1 - S_I), \end{aligned}$$
+      <p>where $\bar y_I$ and $\bar y_{I^c}$ are the $\alpha$-weighted averages of the labels inside and outside $I$ (the middle
+      terms are zero if $S_I = 1$). The last bound is the one in the paper.</p>
+    </div>
+    <details class="proof" id="proof-8-1"><summary></summary><div class="proof-body">
+      <p>The linear terms cancel, so the error is $\|h - \bar y_I\|$. Split $h = S_I\,\bar y_I + (1 - S_I)\,\bar y_{I^c}$; then
+      $h - \bar y_I = (1 - S_I)(\bar y_{I^c} - \bar y_I)$. Both averages lie in the convex hull of $\{y_j\}$, so their distance is at
+      most its diameter, which is at most $2\max_j\|y_j\|$. <span class="qed">∎</span></p>
+    </div></details>
+
+    <div class="thm" id="cor-8-2">
+      <p class="thm-head"><b>Corollary 8.2</b><span class="thm-name">(A computable bound on the discarded mass)</span><span class="src added">Added here</span></p>
+      <p>Let $d_{(1)} \le \dots \le d_{(M)}$ be the sorted distances $\|z - m_t^{(j)}\|$ and $I$ the $R$ nearest transitions. Then</p>
+      $$\begin{aligned} 1 - S_I &amp;\le \sum_{k=R+1}^{M} \exp\!\Big(-\frac{d_{(k)}^2 - d_{(1)}^2}{2c_t^2}\Big) \\ &amp;\le (M - R)\,\exp\!\Big(-\frac{d_{(R+1)}^2 - d_{(1)}^2}{2c_t^2}\Big). \end{aligned}$$
+    </div>
+    <details class="proof" id="proof-8-2"><summary></summary><div class="proof-body">
+      <p>Because all transitions share $c_t$, the $R$ largest weights belong to the $R$ nearest means. With
+      $\pi_j = \exp(-d_j^2/2c_t^2)$, each weight satisfies $\alpha_j = \pi_j/\sum_k\pi_k \le \pi_j/\pi_{(1)} = \exp(-(d_j^2 - d_{(1)}^2)/2c_t^2)$.
+      Sum over the transitions outside $I$, and bound each term by the largest of them. <span class="qed">∎</span></p>
+    </div></details>
+
+    <div class="thm" id="cor-8-3">
+      <p class="thm-head"><b>Corollary 8.3</b><span class="thm-name">(From velocity error to forecast error)</span><span class="src added">Added here (Grönwall)</span></p>
+      <p>Let $Z$ solve the exact ODE and let $\tilde Z$ be absolutely continuous with $\dot{\tilde Z}_t = \hat v_{I(t)}(t, \tilde Z_t)$ for
+      almost every $t$, where the kept set $I(t)$ may change with time. Let
+      $\varepsilon(t) = \|\hat v(t,\tilde Z_t) - \hat v_{I(t)}(t,\tilde Z_t)\|$, which Proposition 8.1 and Corollary 8.2 bound. Then</p>
+      $$\begin{aligned} \|Z_1 - \tilde Z_1\| \le{} &amp;e^{\int_0^1 L_t\,dt}\,\|Z_0 - \tilde Z_0\| \\ &amp;+ \int_0^1 e^{\int_s^1 L_r\,dr}\,\varepsilon(s)\,ds . \end{aligned}$$
+    </div>
+    <details class="proof" id="proof-8-3"><summary></summary><div class="proof-body">
+      <p>Let $e = Z - \tilde Z$. Almost everywhere,
+      $\dot e = \big[\hat v(t,Z) - \hat v(t,\tilde Z)\big] + \big[\hat v(t,\tilde Z) - \hat v_{I}(t,\tilde Z)\big]$, so the
+      absolutely continuous function $\|e_t\|$ satisfies $\tfrac{d}{dt}\|e_t\| \le L_t\|e_t\| + \varepsilon(t)$ almost everywhere.
+      Grönwall's inequality gives the bound. <span class="qed">∎</span></p>
+    </div></details>
+    <p class="means"><b>What it means.</b> Top-$R$ attention costs $O(Rd)$ per evaluation, after a nearest-neighbour search.
+    Corollary 8.2 gives a certificate from the distances that search returns anyway. Corollary 8.3 shows the effect on the
+    forecast is controlled, though the factor $e^{\int L}$ with $L_t = O(c_t^{-4})$ is very pessimistic: it shows the error is
+    controlled, not how small it is in practice.</p>
+
+    <!-- 9 -->
+    <h2 id="ergodic"><span class="num">9.</span>Learning from one long trajectory</h2>
+    <p>Transitions along one trajectory are dependent, not i.i.d. Ergodic theory covers this case. Let $(X_\tau)_{\tau\in\mathbb{Z}}$ be
+    a strictly stationary and ergodic process in $\mathbb{R}^d$ and $Y_\tau = (X_\tau, X_{\tau+1})$. Take the bank to be the first $T$
+    transitions $Y_0,\dots,Y_{T-1}$.</p>
+
+    <div class="thm" id="thm-9-1">
+      <p class="thm-head"><b>Theorem 9.1</b><span class="thm-name">(Ergodic consistency of the FM loss)</span><span class="src">Paper · App. B</span></p>
+      <p>Let $\ell_\theta(x_0, x_1) = \mathbb{E}_{t,\xi}\big\|v_\theta\big(t, (1-t)x_0 + t x_1 + s_t\xi\big) - (x_1 - x_0) - \dot s_t\,\xi\big\|^2$ be
+      the per-transition FM loss of a model $v_\theta$, with $t \sim \mathcal{U}[0,1]$ and $\xi \sim \mathcal{N}(0, I_d)$. If
+      $\mathbb{E}|\ell_\theta(Y_0)| &lt; \infty$, then for fixed $\theta$,
+      $\frac1T\sum_{\tau=0}^{T-1}\ell_\theta(Y_\tau) \to \mathbb{E}\,\ell_\theta(Y_0)$ almost surely.</p>
+    </div>
+    <details class="proof" id="proof-9-1"><summary></summary><div class="proof-body">
+      <p>Work on path space with the left shift $\vartheta$, which preserves the law of the process by stationarity. With
+      $H(\omega) = \ell_\theta(X_0(\omega), X_1(\omega))$, we have $\ell_\theta(Y_\tau) = H(\vartheta^\tau\omega)$. Birkhoff's ergodic
+      theorem <a class="cite-ref" href="#ref-10">[10]</a> gives convergence of the averages to $\mathbb{E}[H\mid\mathcal{I}]$, where $\mathcal{I}$ is the invariant
+      $\sigma$-field. Ergodicity makes $\mathcal{I}$ trivial, so the limit is $\mathbb{E}H$. <span class="qed">∎</span></p>
+    </div></details>
+    <p>This is a statement for one fixed $\theta$; convergence of <em>minimizers</em> would need uniformity over $\theta$.
+    For FreeFM there is nothing to minimize, and the field itself converges:</p>
+
+    <div class="thm" id="prop-9-2">
+      <p class="thm-head"><b>Proposition 9.2</b><span class="thm-name">(Convergence of the closed-form field)</span><span class="src added">Added here</span></p>
+      <p>Assume $\mathbb{E}\|X_0\| &lt; \infty$, and let $\hat v_T$ be the FreeFM field built from the first $T$ transitions. For each
+      fixed $(t,z)$, almost surely,</p>
+      $$\hat v_T(t,z) \to v^\star(t,z) = \frac{\mathbb{E}\big[\phi_t(z;Y_0)\,u_t(z;Y_0)\big]}{\mathbb{E}\big[\phi_t(z;Y_0)\big]},$$
+      <p>where $\phi_t(z;Y) = \exp\big(-\|z - m_t(Y)\|^2/2c_t^2\big)$ and $u_t(z;Y) = \Delta(Y) + G_t\,(z - m_t(Y))$. This $v^\star$ is
+      the population version of Theorem 3.1: the same pointwise argument, with the empirical law of transitions replaced by the
+      law of $Y_0$, shows it minimizes the population CFM objective.</p>
+    </div>
+    <details class="proof" id="proof-9-2"><summary></summary><div class="proof-body">
+      <p>Both numerator and denominator of $\hat v_T = \sum_\tau \phi_t(z;Y_\tau)\,u_t(z;Y_\tau)\big/\sum_\tau\phi_t(z;Y_\tau)$ are
+      $T$ times ergodic averages. The function $\phi_t$ lies in $(0,1]$. Using $\sup_{r\ge 0} r\,e^{-r^2/2c^2} = c\,e^{-1/2}$,
+      $\|\phi_t u_t\| \le \|\Delta(Y)\| + |G_t|\,c_t\,e^{-1/2}$, which is integrable because $\mathbb{E}\|\Delta(Y_0)\| \le 2\,\mathbb{E}\|X_0\|$.
+      Birkhoff's theorem (as in Theorem 9.1) gives almost sure convergence of both averages. The denominator's limit
+      $\mathbb{E}\phi_t(z;Y_0)$ is positive because $\phi_t &gt; 0$, so the ratio converges. <span class="qed">∎</span></p>
+    </div></details>
+    <p class="means"><b>What it means.</b> One long trajectory is enough, but more data converges to the population
+    <em>smoothed</em> field at fixed bandwidth, not to the true dynamics. Removing that smoothing bias requires the bandwidth to
+    shrink as the bank grows, at a rate that balances variance; this is open (Section 12).</p>
+
+    <!-- 10 -->
+    <h2 id="diffusion-maps"><span class="num">10.</span>A diffusion-maps view</h2>
+    <p>Let $\varphi_t = c_t/\sigma_{\min} = \Phi(t,0)$ and use the co-moving variable $Y_t = Z_t/\varphi_t$ and the intrinsic means
+    $\tilde m_t^{(j)} = m_t^{(j)}/\varphi_t$ (the same $\tilde m$ as in Theorem 5.2).</p>
+
+    <div class="thm" id="prop-10-1">
+      <p class="thm-head"><b>Proposition 10.1</b><span class="thm-name">(Kernel equivariance and intrinsic labels)</span><span class="src">Paper · App. E</span></p>
+      <ol>
+        <li>$\alpha_j(t, \varphi_t y) = \hat w_j(t,y) := \operatorname{softmax}_j\!\big(-\|y - \tilde m_t^{(j)}\|^2/2\sigma_{\min}^2\big)$: in co-moving
+        coordinates the bandwidth is constant, equal to $\sigma_{\min}$.</li>
+        <li>$y_j(t)/\varphi_t = \dot{\tilde m}_t^{(j)}$.</li>
+        <li>$\dot Y_t = \sum_j \hat w_j(t, Y_t)\,\dot{\tilde m}_t^{(j)}$.</li>
+      </ol>
+    </div>
+    <details class="proof" id="proof-10-1"><summary></summary><div class="proof-body">
+      <p>(1) $\|\varphi_t y - m_t^{(j)}\|^2 = \varphi_t^2\,\|y - \tilde m_t^{(j)}\|^2$ and $c_t^2/\varphi_t^2 = \sigma_{\min}^2$.
+      (2) $\dot{\tilde m}_t^{(j)} = (\sigma_{\min}/c_t)\,y_j(t)$, computed in the proof of Theorem 5.2.
+      (3) $\dot\varphi_t/\varphi_t = G_t$, so $\dot Y_t = (\dot Z_t - G_t Z_t)/\varphi_t = h(t,Z_t)/\varphi_t = \sum_j\alpha_j(t,Z_t)\,y_j(t)/\varphi_t$;
+      apply (1) and (2). <span class="qed">∎</span></p>
+    </div></details>
+    <p class="means"><b>What it means.</b> In the co-moving frame, FreeFM evaluates a row-stochastic Gaussian kernel
+    (diffusion-map) operator <a class="cite-ref" href="#ref-8">[8]</a> at fixed bandwidth $\sigma_{\min}$, through its Nyström extension, on vector-valued labels
+    $\dot{\tilde m}^{(j)}$, along the trajectory and without any eigendecomposition. Its weights are a Nadaraya–Watson estimator
+    <a class="cite-ref" href="#ref-11">[11]</a> of the label at the query point. The intrinsic cloud $\tilde m_t$ is the bank contracted by the factor $\sigma_{\min}/c_t$,
+    most strongly at $t = \tfrac12$. So $\sigma$ acts like extra smoothing mid-path: the same bandwidth relative to a smaller
+    cloud. (The contraction is towards the origin, which is an arbitrary point by Proposition 5.5.) The same nearest-neighbour
+    geometry underlies empirical dynamic modelling <a class="cite-ref" href="#ref-9">[9]</a>. FreeFM gives a continuous-time, probabilistic version whose velocity is
+    known in closed form.</p>
+
+    <!-- 11 -->
+    <h2 id="experiments"><span class="num">11.</span>What this explains in the experiments</h2>
+    <p>
+      The paper evaluates FreeFM on the <code>dysts</code> benchmark <a class="cite-ref" href="#ref-13">[13]</a>: 135 chaotic systems of dimension 3 to 6, sampled at
+      100 points per Lyapunov time. Each run conditions on 312 points and forecasts the next 500 (five Lyapunov times). On
+      average over the systems, FreeFM has lower sMAPE and longer valid prediction time than seven trained baselines, lower CRPS
+      than a trained vanilla flow matching model, and better long-run attractor statistics (correlation dimension and KL
+      divergence). The paper's appendix adds real-world datasets. Read through the results above, the following
+      <em>interpretations</em> are natural. They are consistent with the theory but are not theorems.
+    </p>
+    <div class="table-wrap">
+      <table>
+        <thead><tr><th>Observation</th><th>Where it comes from</th></tr></thead>
+        <tbody>
+          <tr><td>Competitive with trained models, with no training</td><td>Theorem 3.1: a trained FM model approximates $\hat v$; FreeFM uses $\hat v$ itself.</td></tr>
+          <tr><td>Good long-run attractor statistics</td><td>Theorem 5.2 and Corollary 6.2: steps are built from observed moves, and the field maps the bank's start distribution onto its end distribution, so rollouts tend to stay near the data's invariant set.</td></tr>
+          <tr><td>Weak under distribution shift; can leave the data range</td><td>Theorem 5.2: moves come from stored increments added to the current state. New kinds of moves are impossible; old moves in new places are possible.</td></tr>
+          <tr><td>Needs small steps when $\sigma_{\min}$ is small</td><td>Theorem 7.3 and Proposition 7.4: Lipschitz constants grow like $c_t^{-4}$; the linear part alone needs $\Delta t \le 4\sigma_{\min}^2/\sigma^2$.</td></tr>
+          <tr><td>Cost grows with the bank</td><td>Section 8: $O(Md)$ per evaluation, reducible to $O(Rd)$ with a certified error.</td></tr>
+          <tr><td>Works from a single trajectory</td><td>Theorem 9.1 and Proposition 9.2.</td></tr>
+        </tbody>
+      </table>
+    </div>
+    <p>
+      The same results explain three features of <a href="/freefm-lab/">FreeFM Lab</a>. The familiarity check exists because of
+      Theorem 5.2. "Why this forecast?" displays the weights of Corollary 5.4. The multi-step stability check exists because
+      Theorem 7.5 covers one step only.
+    </p>
+
+    <!-- 12 -->
+    <h2 id="open"><span class="num">12.</span>Open questions</h2>
+    <ol>
+      <li><strong>Bandwidth rates.</strong> If $c_t$ shrinks as $M$ grows, does the one-step law converge to the true transition
+      kernel, and at what rate in the embedding dimension? Proposition 9.2 is the fixed-bandwidth starting point.</li>
+      <li><strong>Error over many steps.</strong> How do one-step errors compound over a rollout, relative to the system's Lyapunov
+      exponents? Theorem 7.5 controls a single step only.</li>
+      <li><strong>Other paths.</strong> Section 5 ties replay to the Gaussian bridge. Which conditional paths keep a closed-form
+      field but produce moves that are not recombinations of stored increments, for example locally linear ones?</li>
+      <li><strong>Calibration.</strong> Which choice of $(\sigma_{\min}, \sigma)$ makes forecast bands calibrated, and can it be
+      characterised without a validation search?</li>
+    </ol>
+
+    <div class="key-idea">
+      <p><strong>Back to the main post:</strong> <a href="/freeFMblog/">FreeFM: Forecasting Dynamical Systems Without Training a
+      Neural Network</a> explains the same ideas with animations and experiments. You can also run FreeFM on your own data in
+      <a href="/freefm-lab/">FreeFM Lab</a>.</p>
+    </div>
+
+    <h2 id="references">References</h2>
+    <ol class="refs">
+      <li id="ref-1">S. H. Lim, S. Lin, M. W. Mahoney, N. B. Erichson. <em>Is Flow Matching Just Trajectory Replay for Sequential Data?</em>
+        <a href="https://arxiv.org/abs/2602.08318">arXiv:2602.08318</a>, 2026. Code: <a href="https://github.com/shoelim/FreeFM">github.com/shoelim/FreeFM</a>.</li>
+      <li id="ref-2">Y. Lipman, R. T. Q. Chen, H. Ben-Hamu, M. Nickel, M. Le. <em>Flow Matching for Generative Modeling.</em>
+        <a href="https://arxiv.org/abs/2210.02747">arXiv:2210.02747</a>, ICLR 2023.</li>
+      <li id="ref-3">Q. Bertrand, A. Gagneux, M. Massias, R. Emonet. <em>On the Closed-Form of Flow Matching: Generalization Does Not Arise from Target Stochasticity.</em>
+        <a href="https://arxiv.org/abs/2506.03719">arXiv:2506.03719</a>, 2025.</li>
+      <li id="ref-4">C. Scarvelis, H. S. de Ocáriz Borde, J. Solomon. <em>Closed-Form Diffusion Models.</em>
+        <a href="https://arxiv.org/abs/2310.12395">arXiv:2310.12395</a>, 2023.</li>
+      <li id="ref-5">S. H. Lim, Y. Wang, A. Yu, E. Hart, M. W. Mahoney, X. S. Li, N. B. Erichson. <em>Elucidating the Design Choice of Probability Paths in Flow Matching for Forecasting.</em>
+        Transactions on Machine Learning Research, 2025.</li>
+      <li id="ref-6">I. Gyöngy. <em>Mimicking the One-Dimensional Marginal Distributions of Processes Having an Itô Differential.</em>
+        Probability Theory and Related Fields 71(4):501–516, 1986.</li>
+      <li id="ref-7">L. Ambrosio, N. Gigli, G. Savaré. <em>Gradient Flows in Metric Spaces and in the Space of Probability Measures.</em>
+        Birkhäuser, 2nd ed., 2008.</li>
+      <li id="ref-8">R. R. Coifman, S. Lafon. <em>Diffusion Maps.</em> Applied and Computational Harmonic Analysis 21(1):5–30, 2006.</li>
+      <li id="ref-9">G. Sugihara, R. M. May. <em>Nonlinear Forecasting as a Way of Distinguishing Chaos from Measurement Error in Time Series.</em>
+        Nature 344:734–741, 1990.</li>
+      <li id="ref-10">R. Durrett. <em>Probability: Theory and Examples.</em> Cambridge University Press, 5th ed., 2019.</li>
+      <li id="ref-11">E. A. Nadaraya. <em>On Estimating Regression.</em> Theory of Probability &amp; Its Applications 9(1):141–142, 1964.</li>
+      <li id="ref-12">L. Kunkel, M. Trabs. <em>On the Minimax Optimality of Flow Matching through the Connection to Kernel Density Estimation.</em>
+        <a href="https://arxiv.org/abs/2504.13336">arXiv:2504.13336</a>, 2025.</li>
+      <li id="ref-13">W. Gilpin. <em>Chaos as an Interpretable Benchmark for Forecasting and Data-Driven Modelling.</em>
+        <a href="https://arxiv.org/abs/2110.05266">arXiv:2110.05266</a>, 2021.</li>
+      <li id="ref-14">Z. Li, H. Hu, S. H. Lim, X. Li, F. Gao, E. Diao, Z. Ding, M. Vazirgiannis, H. Boström. <em>A Kinetic-Energy Perspective of Flow Matching.</em>
+        <a href="https://arxiv.org/abs/2602.07928">arXiv:2602.07928</a>, 2026.</li>
+      <li id="ref-15">P. Hartman. <em>Ordinary Differential Equations.</em> SIAM Classics in Applied Mathematics, 2nd ed., 2002.</li>
+    </ol>
+
+  </main>
+</div>
+
+<footer class="site-footer">&copy; 2026 Soon Hoe Lim. &nbsp;·&nbsp; <a href="/">Home</a> &nbsp;·&nbsp; <a href="/projects/">Projects</a> &nbsp;·&nbsp; <a href="/freeFMblog/">FreeFM post</a></footer>
+
+</body>
+</html>{% endraw %}
