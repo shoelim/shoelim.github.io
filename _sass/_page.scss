@@ -50,9 +50,18 @@
 
 .page__content {
 
+  /* section headings: one step below the page title (28px) and above body text (18px),
+     the same on every page */
   h2 {
+    font-size: 1.125em;
     padding-bottom: 0.5em;
     border-bottom: 1px solid $border-color;
+  }
+
+  /* a page that opens with a section heading (Teaching, Services) starts as close
+     to the title as one that opens with a sentence */
+  > h2:first-child {
+    margin-top: 0.5em;
   }
 
   p, li, dl {
