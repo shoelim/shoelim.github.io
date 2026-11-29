@@ -120,6 +120,9 @@ button, input, select { font: inherit; color: inherit; }
 .domain b { color: var(--heading); font-size: 16px; }
 .domain .q { color: var(--evidence); }
 .domain .note { font-size: 12px; color: var(--muted); }
+.contact-box { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 14px 24px; background: var(--accent-bg); border: 1px solid var(--accent-soft); border-radius: 10px; padding: 18px 22px; }
+.contact-box p { margin: 0; font-size: 15px; line-height: 1.5; color: var(--soft); }
+.contact-box b { color: var(--heading); font-weight: 600; }
 .foot { display: flex; flex-wrap: wrap; gap: 10px 26px; font-size: 13px; color: var(--muted); border-top: 1px solid var(--border); padding-top: 20px; }
 
 /* ---------- forecast view ---------- */
