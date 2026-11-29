@@ -104,7 +104,7 @@ title: "FreeFM: Forecasting Dynamical Systems Without Training a Neural Network"
       <li><a href="#regimes">Two memory-bank regimes</a></li>
       <li><a href="#results">Results</a></li>
       <li><a href="#limits">When FreeFM struggles</a></li>
-      <li><a href="#lab">A FreeFM lab: try it yourself</a></li>
+      <li><a href="#lab">A FreeFM lab</a></li>
       <li><a href="#notes">Practical notes</a></li>
       <li><a href="#citation">Citation &amp; references</a></li>
     </ol>
@@ -123,7 +123,7 @@ title: "FreeFM: Forecasting Dynamical Systems Without Training a Neural Network"
         <li><a href="#regimes">Two memory-bank regimes</a></li>
         <li><a href="#results">Results</a></li>
         <li><a href="#limits">When FreeFM struggles</a></li>
-        <li><a href="#lab">A FreeFM lab: try it yourself</a></li>
+        <li><a href="#lab">A FreeFM lab</a></li>
       <li><a href="#notes">Practical notes</a></li>
         <li><a href="#citation">Citation &amp; references</a></li>
       </ol>
@@ -718,6 +718,12 @@ cmp = compare_neural_fm(res["model"], res["test"])</code></pre>
       nonparametric field. Understanding where the two differ, through extrapolation, compression and generalization beyond the
       memory bank, is a natural next step for sequence models built on flow matching.
     </p>
+    <div class="key-idea">
+      <p><strong>Try it on your own data.</strong> <a href="/freefm-lab/">FreeFM Lab</a> runs FreeFM in your browser:
+      upload a time series (or pick one of six real datasets), see the forecast with its uncertainty band, which past
+      moments each step was built from, and a trust report on when to rely on it. Nothing to install, and your data
+      never leaves your device.</p>
+    </div>
     <p class="blog-meta">
       The animations and the coverage figure were made for this post with a short NumPy re-implementation of FreeFM (the code above, using
       the same formulas as the reference code) on freshly simulated data. The lab figures in Section 9 were produced by
