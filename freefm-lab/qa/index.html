@@ -1,0 +1,168 @@
+---
+layout: null
+permalink: /freefm-lab/qa/
+title: "FreeFM Lab: Q&A"
+---
+{% raw %}<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>FreeFM Lab: Q&amp;A</title>
+  <meta name="description" content="FreeFM Lab Q&amp;A: what it is for, why not just use a big model, what data it takes, how accurate it is, and when not to rely on it.">
+  <meta name="author" content="Soon Hoe Lim">
+  <meta property="og:title" content="FreeFM Lab: Q&amp;A">
+  <meta property="og:description" content="What FreeFM is for, when it helps, and when to use something else.">
+  <meta property="og:image" content="https://shoelim.github.io/freefm-lab/icons/og.png">
+  <meta name="theme-color" content="#1b1d20">
+  <link rel="icon" type="image/png" sizes="192x192" href="../icons/icon-192.png">
+  <link rel="apple-touch-icon" href="../icons/apple-touch-icon.png">
+  <script>
+    var mode = 'dark';
+    try {
+      if (localStorage.getItem('display') === 'bright') {
+        mode = 'bright';
+      }
+    } catch (e) {}
+    if (mode === 'dark') {
+      document.documentElement.setAttribute('data-theme', 'dark');
+    }
+  </script>
+  <link rel="stylesheet" href="../app.css">
+  <style>
+    .qa { max-width: 780px; margin: 0 auto; padding: 48px 28px 48px; display: flex; flex-direction: column; gap: 36px; }
+    .qa-title { font-size: 40px; line-height: 1.1; }
+    .qa-group { display: flex; flex-direction: column; gap: 22px; }
+    .qa-group > h2 { font-size: 22px; padding-bottom: 8px; border-bottom: 1px solid var(--border); }
+    .qa-item { display: flex; flex-direction: column; gap: 8px; scroll-margin-top: 80px; }
+    .qa-item h3 { font-size: 17.5px; line-height: 1.35; }
+    .qa-item p, .qa-item li { margin: 0; color: var(--soft); line-height: 1.6; }
+    .qa-item ul { margin: 0; padding-left: 20px; display: flex; flex-direction: column; gap: 4px; }
+    .qa-quote { margin: 0; padding: 10px 16px; border-left: 3px solid var(--accent); background: var(--accent-bg); border-radius: 0 8px 8px 0; color: var(--heading); }
+    @media (max-width: 600px) { .qa { padding: 32px 18px 40px; } .qa-title { font-size: 32px; } }
+  </style>
+</head>
+<body>
+<header class="top">
+  <a class="brand" href="../"><b>FreeFM Lab</b></a>
+  <nav class="tabs" aria-label="Pages">
+    <a class="tab" href="../">Open the Lab</a>
+    <a class="tab" href="./" aria-current="page">Q&amp;A</a>
+  </nav>
+  <div class="top-right">
+    <button type="button" class="theme-btn" id="theme-btn" aria-label="Switch to bright display">Bright</button>
+    <a href="/freeFMblog/">Blog post</a>
+    <a href="https://arxiv.org/abs/2602.08318">Paper</a>
+  </div>
+</header>
+
+<main class="qa">
+  <h1 class="qa-title">Q&amp;A</h1>
+
+  <section class="qa-group" aria-labelledby="g1">
+    <h2 id="g1">About FreeFM</h2>
+    <div class="qa-item" id="purpose">
+      <h3>What is FreeFM for?</h3>
+      <p>Forecasting a time series from its own past, with an uncertainty band and no training. Every forecast shows which past
+        moments it was built from, and a trust report says how far to rely on it.</p>
+    </div>
+    <div class="qa-item" id="why-not-big">
+      <h3>Why not just use a neural network or a foundation model?</h3>
+      <p class="qa-quote">You don't always need a massive foundation model as a hammer for every nail. For many time series tasks,
+        it's just way too complicated.</p>
+      <p>FreeFM needs no training, no GPU and no account, and every forecast traces back to your data. Bigger models pay off with
+        many related series, lots of data or extra variables.</p>
+    </div>
+    <div class="qa-item" id="how">
+      <h3>How does it work?</h3>
+      <p>The velocity field that flow matching would learn has a closed form: a weighted average of the transitions in your data,
+        weighted by how much each past moment resembles the present. FreeFM uses it directly. See the
+        <a href="/freeFMblog/">blog post</a>.</p>
+    </div>
+    <div class="qa-item" id="neighbours">
+      <h3>Isn't this just nearest neighbours?</h3>
+      <p>A close relative. With narrow bandwidths it replays the nearest past transition; with wider ones it blends many and adds
+        a correction term. Details on the <a href="/freeFMblog/math/">math page</a>.</p>
+    </div>
+  </section>
+
+  <section class="qa-group" aria-labelledby="g2">
+    <h2 id="g2">Using the Lab</h2>
+    <div class="qa-item" id="data">
+      <h3>What data can I use?</h3>
+      <p>Anything measured at regular times: one row per time step, one column per quantity, no missing values.</p>
+    </div>
+    <div class="qa-item" id="test">
+      <h3>What is test.txt for?</h3>
+      <p>Scoring only. It is never used to build the forecast or choose a setting.</p>
+    </div>
+    <div class="qa-item" id="delays">
+      <h3>What are delays and spacing?</h3>
+      <p>How much recent history FreeFM matches on. “Suggest delays” picks them from the end of train.txt.</p>
+    </div>
+    <div class="qa-item" id="privacy">
+      <h3>Does my data leave my computer?</h3>
+      <p>No. Everything runs in your browser, and it works offline once loaded.</p>
+    </div>
+  </section>
+
+  <section class="qa-group" aria-labelledby="g3">
+    <h2 id="g3">Trusting the results</h2>
+    <div class="qa-item" id="accuracy">
+      <h3>How accurate is it?</h3>
+      <p>It ranks first of five on all six examples, but four of their test windows are one cycle long, a length chosen after
+        seeing that accuracy falls off further out; over longer windows it ranked 2nd to 4th on those four. The
+        <a href="../examples/README.txt">examples README</a> has the details.</p>
+    </div>
+    <div class="qa-item" id="baselines">
+      <h3>What are the baselines?</h3>
+      <p>The average of train.txt, the last value, the last cycle repeated, and automatic ARIMA, all fitted on train.txt only.</p>
+    </div>
+    <div class="qa-item" id="when-not">
+      <h3>When should I not rely on it?</h3>
+      <p>When the Lab flags an unfamiliar situation, for long forecasts of very regular data, for spiky signals such as
+        heartbeats, and for health, money or safety decisions.</p>
+    </div>
+  </section>
+
+  <section class="qa-group" aria-labelledby="g4">
+    <h2 id="g4">More</h2>
+    <div class="qa-item" id="cite">
+      <h3>How do I cite it?</h3>
+      <p><a href="https://arxiv.org/abs/2602.08318">Is Flow Matching Just Trajectory Replay for Sequential Data?</a>
+        (arXiv:2602.08318). Code on <a href="https://github.com/shoelim/FreeFM">GitHub</a>.</p>
+    </div>
+    <div class="qa-item" id="contact">
+      <h3>Can you help with my data?</h3>
+      <p>Yes, <a href="mailto:shlim@kth.se?subject=FreeFM%20Lab">get in touch</a>.</p>
+    </div>
+  </section>
+
+  <footer class="foot">
+    <a href="../">Open the Lab</a>
+    <a href="/freeFMblog/">How it works (blog post)</a>
+    <a href="https://arxiv.org/abs/2602.08318">Paper</a>
+    <a href="https://github.com/shoelim/FreeFM">Code</a>
+  </footer>
+</main>
+
+<script>
+  (function () {
+    var b = document.getElementById('theme-btn');
+    function apply(m) {
+      if (m === 'dark') document.documentElement.setAttribute('data-theme', 'dark'); else document.documentElement.removeAttribute('data-theme');
+      var meta = document.querySelector('meta[name="theme-color"]'); if (meta) meta.setAttribute('content', m === 'dark' ? '#1b1d20' : '#fcfcfc');
+      b.textContent = m === 'dark' ? 'Bright' : 'Dark';
+      b.setAttribute('aria-label', m === 'dark' ? 'Switch to bright display' : 'Switch to dark display');
+    }
+    var m = document.documentElement.getAttribute('data-theme') === 'dark' ? 'dark' : 'bright';
+    apply(m);
+    b.addEventListener('click', function () {
+      m = m === 'dark' ? 'bright' : 'dark'; apply(m);
+      try { localStorage.setItem('display', m); } catch (e) {}
+    });
+  })();
+</script>
+</body>
+</html>
+{% endraw %}

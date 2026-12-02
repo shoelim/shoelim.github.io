@@ -622,15 +622,17 @@ function suggest(opt, progress) {
   while (K > 1 && T - K * H < 60) K--;
   if (T - K * H < 20) throw new Error('train.txt is too short to compare delay settings.');
   var T0 = T - K * H;                                                          /* rows before the first window */
-  /* delays at the chosen spacing; and, when the rows before the first window show a cycle of P >= 4 rows (the most
-     common cycle across columns), 3, 5 or 9 delays spaced P/8 or P/4 apart, so a few delays reach back a quarter to
-     two cycles */
-  var cand = [1, 2, 3, 4, 6, 8, 12, 16, 20, 24].map(function (L) { return { lags: L, lagStep: s }; });
-  var per = {}, P = 0, k;
+  /* consecutive delays (spacing 1); 3, 5 or 9 delays at the spacing set in the app, if above 1; and, when the rows
+     before the first window show a cycle of P >= 4 rows (the most common cycle across columns), 3, 5 or 9 delays
+     spaced P/8 or P/4 apart, so a few delays reach back a quarter to two cycles. The list does not depend on the
+     spacing an example fills in, so an example's default is what Suggest returns from any starting setting. */
+  var cand = [1, 2, 3, 4, 6, 8, 12, 16, 20, 24].map(function (L) { return { lags: L, lagStep: 1 }; });
+  var per = {}, P = 0, k, spacings = s > 1 ? [s] : [];
   for (k = 0; k < d; k++) { var pk = detectPeriod(y, T0, d, k); if (pk) per[pk] = (per[pk] || 0) + 1; }
   for (var pp in per) if (!P || per[pp] > per[P] || (per[pp] === per[P] && +pp < P)) P = +pp;
-  if (P >= 4) [Math.ceil(P / 8), Math.ceil(P / 4)].forEach(function (sp) {
-    if (sp > s && !cand.some(function (x) { return x.lagStep === sp; })) [3, 5, 9].forEach(function (L) { cand.push({ lags: L, lagStep: sp }); });
+  if (P >= 4) spacings.push(Math.ceil(P / 8), Math.ceil(P / 4));
+  spacings.forEach(function (sp) {
+    if (sp > 1 && !cand.some(function (x) { return x.lagStep === sp; })) [3, 5, 9].forEach(function (L) { cand.push({ lags: L, lagStep: sp }); });
   });
   cand = cand.filter(function (x) { return (x.lags - 1) * x.lagStep < Math.floor(T0 * 0.8) / 4 && x.lags * d <= 120; });
   var out = [];

@@ -2,9 +2,9 @@
    Online, everything is fetched fresh (and the cache refreshed), so an update never mixes old and new files;
    offline, the cached copies are used. Bump VERSION when the file list changes. */
 'use strict';
-var VERSION = 'freefm-lab-v5';
+var VERSION = 'freefm-lab-v7';
 var EXAMPLES = ['nyc-taxi', 'santafe-laser', 'sunspots', 'elnino-sst', 'beijing-air', 'lorenz'];
-var FILES = ['./', 'app.css', 'app.js', 'engine.js', 'manifest.json', 'icons/icon-192.png', 'icons/icon-512.png',
+var FILES = ['./', 'qa/', 'app.css', 'app.js', 'engine.js', 'manifest.json', 'icons/icon-192.png', 'icons/icon-512.png',
   '/assets/fonts/blog/source-serif-4-latin-600-normal.woff2', '/assets/fonts/blog/inter-latin-400-normal.woff2',
   '/assets/fonts/blog/inter-latin-500-normal.woff2', '/assets/fonts/blog/inter-latin-600-normal.woff2',
   '/assets/fonts/blog/jetbrains-mono-latin-400-normal.woff2'];
@@ -28,9 +28,14 @@ self.addEventListener('fetch', function (ev) {
   var inScope = url.pathname.indexOf('/freefm-lab/') === 0 || url.pathname.indexOf('/assets/fonts/blog/') === 0;
   if (!inScope) return;
   /* network first, so the page and its scripts always come from the same version when online; the cached copy
-     when offline */
-  var key = req.mode === 'navigate' ? './' : req;
-  ev.respondWith(fetch(req).then(function (res) {
+     when offline. Scripts, styles and data are revalidated with the server ('no-cache'), so the browser's own HTTP
+     cache cannot hand back an older copy of one file next to newer copies of the others right after an update. */
+  /* the app's own page is stored under './' (whatever #view or ?query it was opened with); other pages, such as qa/,
+     under their own address, so they never take its place */
+  var root = new URL(self.registration.scope).pathname;
+  var key = req.mode !== 'navigate' ? req : (url.pathname === root || url.pathname === root + 'index.html') ? './' : url.pathname;
+  var net = req.mode === 'navigate' ? req : new Request(req, { cache: 'no-cache' });
+  ev.respondWith(fetch(net).then(function (res) {
     if (res.ok) { var copy = res.clone(); caches.open(VERSION).then(function (c) { c.put(key, copy); }); }
     return res;
   }).catch(function () {
