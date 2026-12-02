@@ -112,13 +112,13 @@ function quantile(sorted, q) {
 
 /* Among the bandwidth pairs, best one-step score first, take the first whose multi-step forecast stays bounded:
    a short rollout (up to 50 steps, 8 particles) from the end of the fitting rows must stay within twice the most
-   extreme standardized value seen in train.txt (and at least 8 standard deviations). A small sigma_min with a large sigma can score well on one step and still blow up
-   when steps compound. */
+   extreme standardized value seen in the fitting rows (and at least 8 standard deviations). A small sigma_min with a
+   large sigma can score well on one step and still blow up when steps compound. */
 function pickStable(sel, y, d, mu, sd, L, s, nFit, H, steps, seed, progress) {
   var order = sel.scores.filter(function (x) { return isFinite(x.crps); }).sort(function (a, b) { return a.crps - b.crps; });
   var e = embed(y, 0, nFit, d, mu, sd, L, s), start = e.E.subarray((e.N - 1) * e.D, e.N * e.D), K = Math.max(1, Math.min(H, 50));
-  var lim = 8, T = y.length / d, j, k;
-  for (j = 0; j < T; j++) for (k = 0; k < d; k++) lim = Math.max(lim, 2 * Math.abs((y[j * d + k] - mu[k]) / sd[k]));
+  var lim = 8, j, k;
+  for (j = 0; j < nFit; j++) for (k = 0; k < d; k++) lim = Math.max(lim, 2 * Math.abs((y[j * d + k] - mu[k]) / sd[k]));
   for (var c = 0; c < order.length; c++) {
     var ro = rolloutRaw(start, sel.fitBank, K, 8, order[c].sigmaMin, order[c].sigma, steps, seed + 500 + c), ok = true;
     for (var i = 0; i < ro.length && ok; i++) if (!(Math.abs(ro[i]) <= lim)) ok = false;
@@ -147,9 +147,11 @@ function run(opt, progress) {
     throw new Error('train.txt has ' + T + ' rows, too few for a delay window of ' + span + ' steps. Use more data or smaller lags.');
   var st = stats(y, T, d), mu = st.mu, sd = st.sd;
 
-  /* 1. bandwidths by one-step validation CRPS */
-  var fitBank = makeBank(embed(y, 0, nFit, d, mu, sd, L, s));
-  var val = embed(y, nFit - span - 1, T, d, mu, sd, L, s), D = val.D;
+  /* 1. bandwidths by one-step validation CRPS; this step scales with the fitting rows only, so the validation rows
+        play no part in it */
+  var stF = stats(y, nFit, d);
+  var fitBank = makeBank(embed(y, 0, nFit, d, stF.mu, stF.sd, L, s));
+  var val = embed(y, nFit - span - 1, T, d, stF.mu, stF.sd, L, s), D = val.D;
   var nPairs = val.N - 1, Sv = 8, rng = makeRng(opt.seed || 0), pairs = [];
   for (var p = 0; p < nPairs; p++) pairs.push(p);
   for (p = nPairs - 1; p > 0; p--) { var r = Math.floor(rng.uni() * (p + 1)), tmp = pairs[p]; pairs[p] = pairs[r]; pairs[r] = tmp; }
@@ -172,7 +174,7 @@ function run(opt, progress) {
     progress({ phase: 'select', done: done, total: total, sigmaMin: smin, sigma: sig });
   }
 
-  best = pickStable({ scores: scores, fitBank: fitBank }, y, d, mu, sd, L, s, nFit, H, steps, opt.seed || 0, progress);
+  best = pickStable({ scores: scores, fitBank: fitBank }, y, d, stF.mu, stF.sd, L, s, nFit, H, steps, opt.seed || 0, progress);
 
   /* 2. full memory bank, particle rollout */
   var emb = embed(y, 0, T, d, mu, sd, L, s), bank = makeBank(emb);

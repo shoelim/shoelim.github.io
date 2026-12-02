@@ -7,14 +7,14 @@
 
   /* ===================================================================== data */
   var EXAMPLES = [
-    { id: 'nyc-taxi', title: 'NYC taxi', desc: 'Passengers per hour · daily and weekly rhythm', rows: '2,664 → 168 rows', lags: 12, start: '2014-07-01 00:00', stepN: 1, stepU: 'hour' },
+    { id: 'nyc-taxi', title: 'NYC taxi', desc: 'Passengers per hour · daily and weekly rhythm', rows: '2,664 → 24 rows', lags: 9, lagStep: 21, start: '2014-07-01 00:00', stepN: 1, stepU: 'hour' },
     { id: 'santafe-laser', title: 'Santa Fe laser', desc: 'Chaotic lab laser · the test window ends in a sudden collapse', rows: '1,000 → 100 rows', lags: 6 },
-    { id: 'sunspots', title: 'Sunspots', desc: 'Yearly sunspot number · the 11-year cycle', rows: '280 → 29 rows', lags: 5, start: '1700', stepN: 1, stepU: 'year' },
-    { id: 'elnino-sst', title: 'El Niño SST', desc: 'Pacific sea temperature (°C) · monthly', rows: '672 → 60 rows', lags: 18, start: '1950-01', stepN: 1, stepU: 'month' },
-    { id: 'beijing-air', title: 'Beijing air', desc: 'PM2.5, dew point, temperature, pressure, wind · daily', rows: '1,795 → 31 rows · 5 columns', lags: 3, start: '2010-01-01', stepN: 1, stepU: 'day' },
+    { id: 'sunspots', title: 'Sunspots', desc: 'Yearly sunspot number · the 11-year cycle', rows: '280 → 11 rows', lags: 12, start: '1700', stepN: 1, stepU: 'year' },
+    { id: 'elnino-sst', title: 'El Niño SST', desc: 'Pacific sea temperature (°C) · monthly', rows: '672 → 12 rows', lags: 16, start: '1950-01', stepN: 1, stepU: 'month' },
+    { id: 'beijing-air', title: 'Beijing air', desc: 'PM2.5, dew point, temperature, pressure, wind · daily', rows: '1,795 → 7 rows · 5 columns', lags: 2, start: '2010-01-01', stepN: 1, stepU: 'day' },
     { id: 'lorenz', title: 'Lorenz-63', desc: 'The classic chaotic system · simulated', rows: '3,850 → 150 rows · 3 columns', lags: 1 }
   ];
-  var BASE_NAMES = { mean: 'Average of train.txt', last: 'Last value, held flat', cycle: 'Repeat the last cycle' };
+  var BASE_NAMES = { mean: 'Average of train.txt', last: 'Last value, held flat', cycle: 'Repeat the last cycle', arima: 'ARIMA' };
   var state = { train: null, test: null, res: null, resFor: null, worker: null, dims: [0], step: 1, view: 'start',
                 example: null, time: null, frame: 0, playing: false, raf: 0, dirty: false };
 
@@ -278,7 +278,7 @@
     })).then(function (txt) {
       state.example = ex;
       setFile('train', parse(txt[0], 'train.txt'), true); setFile('test', parse(txt[1], 'test.txt'), true);
-      $('#o-lags').value = ex.lags; $('#o-lagStep').value = 1;
+      $('#o-lags').value = ex.lags; $('#o-lagStep').value = ex.lagStep || 1;
       $('#o-start').value = ex.start || ''; $('#o-stepN').value = ex.stepN || 1; $('#o-stepU').value = ex.stepU || 'hour';
       $('#suggest-out').hidden = true;
       setView('forecast', true); startRun();
@@ -353,6 +353,7 @@
         else if (p.phase === 'stability') setProgress(0.4, 'Checking that the chosen bandwidths give a stable forecast…');
         else if (p.phase === 'familiar') setProgress(0.42, 'Comparing the latest state with the past…');
         else if (p.phase === 'forecast') setProgress(0.45 + 0.45 * p.done / p.total, 'Forecasting: step ' + p.done + ' of ' + p.total + '…');
+        else if (p.phase === 'baselines') setProgress(0.92, 'Fitting the baselines, including ARIMA, on train.txt…');
         else if (p.phase === 'backtest') setProgress(0.9 + 0.1 * p.done / p.total, 'Checking the band on the end of train.txt: step ' + p.done + ' of ' + p.total + '…');
         else if (p.phase === 'suggest') setProgress(p.done / p.total, 'Trying delay settings on the end of train.txt: ' + p.done + ' of ' + p.total + '…');
       } else if (m.type === 'result') { finish(); done(m.res); }
@@ -374,23 +375,25 @@
     setProgress(0, 'Trying delay settings on the end of train.txt…');
     spawn(msg, function (res) {
       var out = $('#suggest-out'), r = res.ranked.slice(0, 4);
-      out.innerHTML = '<span class="muted">Backtest on the last ' + plural(res.horizon, 'row') + ' of train.txt (test.txt is never used), best first:</span><ol>' +
-        r.map(function (x, i) { return '<li><span>' + plural(x.lags, 'delay') + (i === 0 ? ' <b>best</b>' : '') + '</span><button type="button" class="btn small" data-lags="' + x.lags + '">Use</button></li>'; }).join('') + '</ol>';
+      out.innerHTML = '<span class="muted">Average of ' + (res.windows > 1 ? res.windows + ' backtests' : 'a backtest') + ' on the last ' + plural(res.windows * res.horizon, 'row') + ' of train.txt' +
+        (res.rows < tr.T ? ' (using its last ' + res.rows.toLocaleString('en') + ' rows)' : '') + '; test.txt is never used. Best first:</span><ol>' +
+        r.map(function (x, i) { return '<li><span>' + plural(x.lags, 'delay') + (x.lags > 1 && x.lagStep > 1 ? ', ' + x.lagStep + ' rows apart' : '') + (i === 0 ? ' <b>best</b>' : '') + '</span><button type="button" class="btn small" data-lags="' + x.lags + '" data-lagstep="' + x.lagStep + '">Use</button></li>'; }).join('') + '</ol>';
       out.hidden = false;
-      $$('button[data-lags]', out).forEach(function (b) { b.addEventListener('click', function () { $('#o-lags').value = b.getAttribute('data-lags'); if (state.res) state.dirty = true; refresh(); $('#run-btn').focus(); }); });
+      $$('button[data-lags]', out).forEach(function (b) { b.addEventListener('click', function () { $('#o-lags').value = b.getAttribute('data-lags'); $('#o-lagStep').value = b.getAttribute('data-lagstep'); if (state.res) state.dirty = true; refresh(); $('#run-btn').focus(); }); });
     });
   });
 
   /* ===================================================================== scores used by several views */
   function scoreRows() {
     var r = state.res; if (!r || !r.baselines) return null;
-    var rows = [{ id: 'freefm', name: 'FreeFM (' + plural(r.lags, 'delay') + ')', rmse: r.rmseCol }];
+    var rows = [{ id: 'freefm', name: 'FreeFM (' + plural(r.lags, 'delay') + (r.lags > 1 && r.lagStep > 1 ? ', ' + r.lagStep + ' rows apart' : '') + ')', rmse: r.rmseCol }];
     r.baselines.forEach(function (b) {
       var name = BASE_NAMES[b.id];
       if (b.id === 'cycle') {
         var ps = b.period.filter(function (p) { return p > 1; }), same = ps.every(function (p) { return p === ps[0]; });
         name += same ? ' (every ' + duration(ps[0]) + ')' : ' (detected per column)';
       }
+      if (b.id === 'arima') name += r.d === 1 ? ' (' + b.orders[0].join(', ') + (b.orders[0][1] === 1 && b.constants[0] ? ', with drift' : '') + ')' : ' (order chosen per column)';
       rows.push({ id: b.id, name: name, rmse: b.rmse });
     });
     rows.forEach(function (row) { var s = 0; for (var k = 0; k < r.d; k++) s += row.rmse[k] / r.sd[k]; row.norm = s / r.d; });
@@ -508,10 +511,10 @@
       'in a backtest on the last ' + plural(r.backtestH, 'row') + ' of train.txt') + ' fell inside the 80% band' + (bv.perCol ? '; ' + bv.text : '.'), pill(cs.cls, cs.label));
     if (rows) {
       var me = rows[0];
-      html += card('Against simple rules', ordinal(me.rank) + ' of ' + rows.length, me.rank === 1 ? 'FreeFM beats every simple rule on this test.' :
+      html += card('Against baselines', ordinal(me.rank) + ' of ' + rows.length, me.rank === 1 ? 'FreeFM beats every baseline on this test.' :
         '“' + esc(rows.filter(function (x) { return x.rank === 1; })[0].name) + '” is more accurate here.', pill(me.rank === 1 ? 'good' : 'watch', me.rank === 1 ? 'Best' : 'Watch'),
         '<a href="#trust" data-go="trust" class="small">See the trust report →</a>');
-    } else html += card('Against simple rules', '–', 'Add test.txt to score the forecast and compare it with simple rules.');
+    } else html += card('Against baselines', '–', 'Add test.txt to score the forecast and compare it with standard baselines, including ARIMA.');
     return html + '</div>';
   }
   function columnTable() {
@@ -742,7 +745,7 @@
     var medOver = over[Math.floor(over.length / 2)], first2 = r.attribution[0] && (r.attribution[0].top[0].w + (r.attribution[0].top[1] ? r.attribution[0].top[1].w : 0)) >= 0.9;
     function check(title, st, big, body, extra) { return '<section class="card check"><div class="check-head"><h2>' + title + '</h2>' + st + '</div><span class="big">' + big + '</span><p>' + body + '</p>' + (extra || '') + '</section>'; }
     var covText = (r.coverageOn === 'test' ? (r.d === 1 ? 'The 80% band contained the actual value in ' + Math.round(c * r.H) + ' of the ' + r.H + ' test steps: ' : 'Across the columns, the 80% band contained the actual value ' + pct(c) + ' of the time: ') :
-      'In a backtest that forecasts the last ' + plural(r.backtestH, 'row') + ' of train.txt from the rows before it, the 80% band contained the actual value ' + pct(c) + ' of the time: ') + cs.text;
+      'In a backtest that forecasts the last ' + plural(r.backtestH, 'row') + ' of train.txt from the rows before it' + (r.backtestRetuned ? ', with the bandwidths chosen again from those rows only' : ' (too few earlier rows to choose the bandwidths again, so this check is optimistic)') + ', the 80% band contained the actual value ' + pct(c) + ' of the time: ') + cs.text;
     if (r.d > 1 && !bv.perCol) covText += ' Per column: ' + Array.prototype.map.call(r.coverage, function (v, k) { return esc(colName(k)) + ' ' + pct(v); }).join(', ') + '.';
     var Sx = function (v) { return Math.min(100, v / Math.max(f.p99 * 1.25, f.dist * 1.08) * 100).toFixed(1) + '%'; };
     var scale = '<div class="scale"><div class="track"><div class="base"></div><div class="ok" style="width:' + Sx(f.p95) + '"></div><div class="warn" style="left:' + Sx(f.p95) + ';width:calc(' + Sx(f.p99) + ' - ' + Sx(f.p95) + ')"></div>' +
@@ -764,11 +767,16 @@
         rows.slice().sort(function (a, b) { return a.rank - b.rank; }).map(function (row) {
           return '<tr class="' + (row.id === 'freefm' ? 'me' : '') + '"><td>' + esc(row.name) + '</td><td class="num">' + (r.d === 1 ? fmtNum(row.rmse[0]) : row.norm.toFixed(2)) + '</td><td class="small">' + (row.rank === 1 ? 'best' : '') + '</td></tr>';
         }).join('') + '</tbody></table></div>';
-      var ratio = best.norm / me.norm, body = me.rank === 1 ? 'FreeFM is more accurate than every simple rule on test.txt.' :
+      var ratio = best.norm / me.norm, body = me.rank === 1 ? 'FreeFM is more accurate than every baseline on test.txt.' :
         '“' + esc(best.name) + '” is ' + (ratio < 0.5 ? (1 / ratio).toFixed(1) + ' times' : pct(1 - ratio) + '') + ' more accurate here. ' +
-        (best.id === 'cycle' ? 'The series repeats closely from cycle to cycle, and FreeFM\'s window of ' + plural(r.span + 1, 'row') + ' may be too short to tell where in the longer cycle it is.' : 'A simple rule doing better is a reason to try other delay settings.');
-      html += check('Does it beat simple rules?', pill(me.rank === 1 ? 'good' : 'watch', me.rank === 1 ? 'Yes' : 'Not here'), ordinal(me.rank) + ' of ' + rows.length, body, table);
-    } else html += check('Does it beat simple rules?', pill('info', 'Needs test.txt'), '–', 'Add test.txt (what came next) to compare FreeFM with the average of train.txt, the last value held flat, and repeating the last cycle.');
+        (best.id === 'cycle' ? 'The series repeats closely from cycle to cycle, and FreeFM\'s window of ' + plural(r.span + 1, 'row') + ' may be too short to tell where in the longer cycle it is.' :
+         best.id === 'arima' ? 'A linear model tracks this stretch better: here the series behaves close to linearly, where classical models are hard to beat. Other delay settings may help.' :
+         'A simple baseline doing better is a reason to try other delay settings.');
+      var ar = r.baselines.filter(function (b) { return b.id === 'arima'; })[0];
+      if (ar) table += '<p class="small muted">ARIMA is fitted to each column of train.txt, with its order chosen automatically (AICc). Its own 80% band contained the actual value ' +
+        pct(mean(ar.coverage)) + ' of the time; FreeFM\'s, ' + pct(c) + '.</p>';
+      html += check('Does it beat the baselines?', pill(me.rank === 1 ? 'good' : 'watch', me.rank === 1 ? 'Yes' : 'Not here'), ordinal(me.rank) + ' of ' + rows.length, body, table);
+    } else html += check('Does it beat the baselines?', pill('info', 'Needs test.txt'), '–', 'Add test.txt (what came next) to compare FreeFM with four baselines: the average of train.txt, the last value held flat, repeating the last cycle, and an ARIMA model fitted to train.txt.');
     html += '</div><p class="small muted">' + (r.d === 1 ? 'Typical error is the root-mean-square error against test.txt. ' : 'For several columns, errors are divided by each column\'s spread in train.txt and averaged. ') +
       'Familiarity uses the same standardised, delay-embedded states that FreeFM matches on.</p>';
     root.innerHTML = html; wireGo(root);

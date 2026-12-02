@@ -195,10 +195,30 @@ def _split(train, val_frac, span):
 # ----------------------------------------------------------------------------------------------------------------
 # 1. Plug-and-play forecast
 # ----------------------------------------------------------------------------------------------------------------
+def _pick_stable(scores, fit, train, base, lags, lag_step, topk, ode_steps, horizon, seed):
+    """Best one-step setting whose short multi-step rollout stays bounded. A small sigma_min with a large sigma can
+    score well on one step and still blow up when steps compound, so each candidate (best score first) forecasts up
+    to 50 steps from the end of the fitting part; it must stay within twice the most extreme standardized value of
+    the fitting part (and at least 8 standard deviations)."""
+    y = np.asarray(train, float).reshape(len(train), -1)
+    lim = max(8.0, 2 * np.abs((y - base.mu) / base.sd).max())
+    for s_min, s in sorted(scores, key=scores.get):
+        if not np.isfinite(scores[(s_min, s)]):
+            continue
+        m = FreeFM(fit, lags, lag_step, s_min, s, topk, ode_steps, scale=(base.mu, base.sd))
+        with np.errstate(all="ignore"):
+            Z = m.forecast(min(horizon, 50), 8, seed=seed + 500, return_states=True)[1]
+        if np.all(np.isfinite(Z)) and np.abs(Z).max() <= lim:
+            return s_min, s
+    raise ValueError("every bandwidth setting made the forecast blow up on the end of train; "
+                     "try fewer lags or check the data for outliers")
+
+
 def freefm_forecast(train, test=None, horizon=None, lags=1, lag_step=1, val_frac=0.2,
                     sigma_min_grid=(0.01, 0.03, 0.1), sigma_grid=(0.01, 0.03, 0.1), n_samples=50,
                     ode_steps=20, topk="auto", context=None, plot=True, seed=0, save=None, dims=None):
-    """Pick (sigma_min, sigma) by one-step validation CRPS on the end of train, rebuild the bank from all of
+    """Pick (sigma_min, sigma) by one-step validation CRPS on the end of train (among settings whose short
+    multi-step rollout stays bounded, see _pick_stable), rebuild the bank from all of
     train, forecast len(test) (or horizon) steps and plot against test. Returns a dict with the model."""
     train = np.asarray(train, float)
     if test is not None:
@@ -208,13 +228,13 @@ def freefm_forecast(train, test=None, horizon=None, lags=1, lag_step=1, val_frac
         raise ValueError("give test data or a horizon")
     span = (lags - 1) * lag_step
     fit, val = _split(train, val_frac, span)
-    base = FreeFM(train, lags, lag_step, topk=topk, ode_steps=ode_steps)
+    base = FreeFM(fit, lags, lag_step, topk=topk, ode_steps=ode_steps)   # tuning scales with the fitting part only
     scores = {}
     for s_min in sigma_min_grid:
         for s in sigma_grid:
             m = FreeFM(fit, lags, lag_step, s_min, s, topk, ode_steps, scale=(base.mu, base.sd))
             scores[(s_min, s)] = m.one_step_crps(val, seed=seed)[0]
-    s_min, s = min(scores, key=scores.get)
+    s_min, s = _pick_stable(scores, fit, fit, base, lags, lag_step, topk, ode_steps, horizon, seed)
     model = FreeFM(train, lags, lag_step, s_min, s, topk, ode_steps)
     samples = model.forecast(horizon, n_samples, seed=seed)
     res = dict(model=model, mean=samples.mean(1), samples=samples, sigma_min=s_min, sigma=s, val_scores=scores,
