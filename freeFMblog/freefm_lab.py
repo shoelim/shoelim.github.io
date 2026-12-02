@@ -41,12 +41,21 @@ class FreeFM:
     lags, lag_step : delay embedding. The state at time k is (y[k-(lags-1)*lag_step], ..., y[k]). Use lags > 1
                 for univariate or partially observed series; lag_step sets the spacing between delays.
     sigma_min, sigma : bridge widths at the ends and in the middle of the path (in standardized units).
-    topk      : attend only to the k nearest bridges (None = exact dense field). "auto" = dense up to 2000 transitions.
-    ode_steps : Euler steps per forecast step.
+    topk      : aggregate only over the k nearest bridges (None = exact dense field). "auto" = dense up to 2000
+                transitions. This truncates the sum; distances to every bridge are still computed.
+    ode_steps : Euler steps per forecast step. The field is stiff near t = 0 and 1 when sigma >> sigma_min
+                (|G_t| reaches sigma^2 / (2 sigma_min^2)), so use enough steps; 100 by default.
     """
 
-    def __init__(self, series, lags=1, lag_step=1, sigma_min=0.05, sigma=0.05, topk="auto", ode_steps=20,
+    def __init__(self, series, lags=1, lag_step=1, sigma_min=0.05, sigma=0.05, topk="auto", ode_steps=100,
                  scale=None):
+        if not sigma_min > 0 or not sigma >= 0:
+            raise ValueError(f"need sigma_min > 0 and sigma >= 0 (got sigma_min={sigma_min}, sigma={sigma})")
+        for name, v in (("lags", lags), ("lag_step", lag_step), ("ode_steps", ode_steps)):
+            if int(v) != v or v < 1:
+                raise ValueError(f"{name} must be a positive integer (got {v})")
+        if not (topk is None or topk == "auto" or (int(topk) == topk and topk >= 1)):
+            raise ValueError(f'topk must be None, "auto" or a positive integer (got {topk})')
         seqs = [np.asarray(s, float) for s in (series if isinstance(series, (list, tuple)) else [series])]
         self.univariate = seqs[0].ndim == 1
         seqs = [s[:, None] if s.ndim == 1 else s for s in seqs]
@@ -85,9 +94,11 @@ class FreeFM:
         c2 = self.sigma_min ** 2 + self.sigma ** 2 * t * (1 - t)
         return c2, self.sigma ** 2 * (1 - 2 * t) / (2 * c2), (1 - t) * self.X0 + t * self.X1
 
-    def attention(self, z, t):
-        """Attention weights over the bank. Returns (idx, w): idx (B, K) transition indices, w (B, K) weights."""
-        c2, _, m = self.bridge(t)
+    def attention(self, z, t, c2=None, m=None):
+        """Attention weights over the bank. Returns (idx, w): idx (B, K) transition indices, w (B, K) weights.
+        c2 and m (from bridge(t)) can be passed in to avoid recomputing them."""
+        if c2 is None or m is None:
+            c2, _, m = self.bridge(t)
         d2 = (z ** 2).sum(1)[:, None] - 2 * z @ m.T + (m ** 2).sum(1)[None]
         if self.topk is not None and self.topk < self.M:
             idx = np.argpartition(d2, self.topk, axis=1)[:, :self.topk]
@@ -101,7 +112,7 @@ class FreeFM:
     def velocity(self, z, t, parts=False):
         """v(t, z) for particles z (B, D). With parts=True also return the replay / correction split and attention."""
         c2, G, m = self.bridge(t)
-        idx, w = self.attention(z, t)
+        idx, w = self.attention(z, t, c2, m)
         if w.shape[1] == self.M:                                # dense: weights over the whole bank, in order
             replay, mbar = w @ (self.X1 - self.X0), w @ m
         else:                                                   # top-k: gather the selected transitions
@@ -114,12 +125,21 @@ class FreeFM:
         return dict(v=v, replay=replay, correction=correction, idx=idx, w=w, G=G, c2=c2,
                     n_eff=1.0 / (w ** 2).sum(1))               # effective number of transitions in play
 
-    def flow(self, z, trace=False):
-        """One forecast step: Euler from t=0 to t=1. With trace=True, also return the exact per-transition split."""
+    def flow(self, z, trace=False, diag=None):
+        """One forecast step: Euler from t=0 to t=1. With trace=True, also return the exact per-transition split.
+        diag (a dict) collects, at each Euler step along the particles' actual paths, the mean effective number of
+        transitions and the mean share |correction| / (|replay| + |correction|)."""
         h = 1.0 / self.ode_steps
         if not trace:
             for i in range(self.ode_steps):
-                z = z + h * self.velocity(z, i * h)
+                if diag is None:
+                    z = z + h * self.velocity(z, i * h)
+                    continue
+                P = self.velocity(z, i * h, parts=True)
+                r, c = np.linalg.norm(P["replay"], axis=1), np.linalg.norm(P["correction"], axis=1)
+                diag.setdefault("n_eff", []).append(P["n_eff"].mean())
+                diag.setdefault("corr_share", []).append(np.mean(c / (r + c + 1e-12)))
+                z = z + h * P["v"]
             return z
         B = len(z)
         contrib_rep = np.zeros((B, self.M, self.D))             # sum_i h alpha_ij Delta_j
@@ -129,7 +149,7 @@ class FreeFM:
         for i in range(self.ode_steps):
             t = i * h
             P = self.velocity(z, t, parts=True)
-            _, G, m = self.bridge(t)
+            G, m = P["G"], (1 - t) * self.X0 + t * self.X1
             Delta = (self.X1 - self.X0)[P["idx"]]
             np.add.at(contrib_rep, (rows, P["idx"]), h * P["w"][..., None] * Delta)
             np.add.at(contrib_cor, (rows, P["idx"]), h * P["w"][..., None] * G * (z[:, None] - m[P["idx"]]))
@@ -157,8 +177,9 @@ class FreeFM:
         Z = np.stack(out)
         return (self.to_raw(Z), Z) if return_states else self.to_raw(Z)
 
-    def one_step_crps(self, val_series, n_samples=8, max_pairs=100, seed=0):
-        """Mean one-step CRPS (newest block, standardized units) on transitions of held-out series."""
+    def one_step_crps(self, val_series, n_samples=8, max_pairs=100, seed=0, diag=None):
+        """Mean one-step CRPS (newest block, standardized units) on transitions of held-out series.
+        diag: optional dict for flow diagnostics along these particles (see flow)."""
         rng = np.random.default_rng(seed)
         seqs = val_series if isinstance(val_series, (list, tuple)) else [val_series]
         E = [self.embed(s) for s in seqs]
@@ -166,7 +187,7 @@ class FreeFM:
         if len(V0) > max_pairs:
             keep = rng.choice(len(V0), max_pairs, replace=False); V0, V1 = V0[keep], V1[keep]
         z = np.repeat(V0, n_samples, 0) + self.sigma_min * rng.standard_normal((len(V0) * n_samples, self.D))
-        Z = self.flow(z).reshape(len(V0), n_samples, self.D)[..., -self.d:]
+        Z = self.flow(z, diag=diag).reshape(len(V0), n_samples, self.D)[..., -self.d:]
         return float(np.mean([_crps(Z[j], V1[j, -self.d:]) for j in range(len(V0))])), Z, V0, V1
 
 
@@ -216,7 +237,7 @@ def _pick_stable(scores, fit, train, base, lags, lag_step, topk, ode_steps, hori
 
 def freefm_forecast(train, test=None, horizon=None, lags=1, lag_step=1, val_frac=0.2,
                     sigma_min_grid=(0.01, 0.03, 0.1), sigma_grid=(0.01, 0.03, 0.1), n_samples=50,
-                    ode_steps=20, topk="auto", context=None, plot=True, seed=0, save=None, dims=None):
+                    ode_steps=100, topk="auto", context=None, plot=True, seed=0, save=None, dims=None):
     """Pick (sigma_min, sigma) by one-step validation CRPS on the end of train (among settings whose short
     multi-step rollout stays bounded, see _pick_stable), rebuild the bank from all of
     train, forecast len(test) (or horizon) steps and plot against test. Returns a dict with the model."""
@@ -462,8 +483,11 @@ def explain_step(model, x=None, n_particles=32, top=8, seed=0, plot=True, ncols=
     (default: the end of the training series).
 
     Returns a dict with the flow-time traces and a table of the stored transitions that moved the particles most,
-    each with its provenance (series index, time index) and its replay / correction share. The contributions
-    add up exactly to the mean displacement Z_1 - Z_0.
+    each with its provenance (series index, time index), its replay / correction parts and its relative size
+    |C_j| / sum_k |C_k| (contributions can point in different directions and cancel, so this is a relative
+    magnitude, not the fraction of the net move due to j). The contributions add up exactly to the mean displacement
+    Z_1 - Z_0 along this realized trajectory; removing a transition from the bank would also change the attention,
+    so they do not say what would happen without it.
     """
     rng = np.random.default_rng(seed)
     x = model.last_state if x is None else x
@@ -493,6 +517,7 @@ def _plot_explain(model, T, top, ncols=4):
     else:
         fig, ax = plt.subplots(2, 2, figsize=(11, 8)); ax = ax.ravel()
     order = T["order"]
+    top = len(order)                                     # the bank may hold fewer than `top` transitions
     # (a) attention on the top transitions across flow time
     im = ax[0].imshow(T["alpha"][:, order].T, aspect="auto", cmap="magma", origin="upper",
                       extent=[0, 1, top + 0.5, 0.5], vmin=0)
@@ -531,9 +556,9 @@ def _plot_explain(model, T, top, ncols=4):
     ax[3].set_xlabel(lab[0] + " (standardized)"); ax[3].set_ylabel(lab[1] + " (standardized)")
     plt.tight_layout(); plt.show()
     print(f"{T['n_contributing']} of {model.M} transitions contribute; split is exact to {T['check']:.1e}")
-    print(" rank  series  time   share   |replay|  |correction|")
+    print(" rank  series  time  rel.size  |replay|  |correction|")
     for r in T["table"]:
-        print(f"{r['rank']:5d}  {r['series']:6d}  {r['time']:4d}  {r['share']:6.1%}  {r['replay']:8.4f}  {r['correction']:10.4f}")
+        print(f"{r['rank']:5d}  {r['series']:6d}  {r['time']:4d}  {r['share']:8.1%}  {r['replay']:8.4f}  {r['correction']:10.4f}")
 
 
 # ----------------------------------------------------------------------------------------------------------------
@@ -541,10 +566,13 @@ def _plot_explain(model, T, top, ncols=4):
 # ----------------------------------------------------------------------------------------------------------------
 def sweep_bandwidths(train, val=None, lags=1, lag_step=1, val_frac=0.2,
                      sigma_min_grid=(0.003, 0.01, 0.03, 0.1, 0.3), sigma_grid=(0.0, 0.01, 0.03, 0.1, 0.3),
-                     ode_steps=20, topk="auto", plot=True, seed=0, ncols=4):
+                     ode_steps=100, topk="auto", plot=True, seed=0, ncols=4):
     """For each (sigma_min, sigma): one-step validation CRPS, effective number of transitions, share of the
-    velocity carried by the score correction, and a novelty index = distance from each one-step forecast sample
-    to the nearest stored successor, relative to the typical spacing of the bank (0 = copies a stored state)."""
+    velocity carried by the score correction (both averaged over the Euler steps of the validation particles'
+    actual paths), and the distance from each one-step forecast sample to the nearest stored successor, relative
+    to the typical spacing of the bank (0 = lands on a stored state). That distance measures departure from the
+    stored states, not good generalization: noise, extrapolation and integration error also raise it, so read it
+    together with the CRPS. More transitions in play is likewise not better by itself."""
     if val is None:
         train, val = _split(np.asarray(train, float), val_frac, (lags - 1) * lag_step)
     base = FreeFM(train, lags, lag_step, topk=topk)
@@ -556,18 +584,14 @@ def sweep_bandwidths(train, val=None, lags=1, lag_step=1, val_frac=0.2,
             if spacing is None:                                  # median nearest-neighbour distance in the bank
                 X1 = m.X1[:, -m.d:][:: max(1, m.M // 1500)]
                 dd = ((X1[:, None] - X1[None]) ** 2).sum(-1); np.fill_diagonal(dd, np.inf)
-                spacing = np.median(np.sqrt(dd.min(1)))
-            crps, Z, V0, _ = m.one_step_crps(val, seed=seed)
+                near = np.sqrt(dd.min(1)); near = near[near > 0]          # repeated values would give 0
+                spacing = np.median(near) if len(near) else np.nan
+            diag = {}
+            crps, Z, V0, _ = m.one_step_crps(val, seed=seed, diag=diag)
             out["crps"][a, b] = crps
             nn = np.sqrt(((Z.reshape(-1, m.d)[:, None] - m.X1[None, :, -m.d:]) ** 2).sum(-1).min(1))
             out["novelty"][a, b] = np.median(nn) / spacing
-            ne, cs = [], []
-            for t in np.linspace(0, 1, 11)[:-1]:
-                P = m.velocity(V0, t, parts=True)
-                ne.append(P["n_eff"].mean())
-                r, c = np.linalg.norm(P["replay"], axis=1), np.linalg.norm(P["correction"], axis=1)
-                cs.append(np.mean(c / (r + c + 1e-12)))
-            out["n_eff"][a, b], out["corr_share"][a, b] = np.mean(ne), np.mean(cs)
+            out["n_eff"][a, b], out["corr_share"][a, b] = np.mean(diag["n_eff"]), np.mean(diag["corr_share"])
     out.update(sigma_min_grid=np.array(sigma_min_grid), sigma_grid=np.array(sigma_grid))
     if plot:
         if ncols == 4:
@@ -577,9 +601,11 @@ def sweep_bandwidths(train, val=None, lags=1, lag_step=1, val_frac=0.2,
         specs = [("crps", "validation CRPS (lower is better)", "viridis_r", True),
                  ("n_eff", "effective transitions 1/Σα²", "magma", True),
                  ("corr_share", "share of velocity from correction", "magma", False),
-                 ("novelty", "novelty: distance to nearest stored state", "magma", True)]
+                 ("novelty", "distance from stored successors", "magma", True)]
         for a, (key, title, cmap, log) in zip(ax, specs):
-            Mv = np.log10(out[key]) if log else out[key]
+            with np.errstate(divide="ignore", invalid="ignore"):
+                Mv = np.where(out[key] > 0, np.log10(out[key]), np.nan) if log else out[key]
+            Mv = np.where(np.isfinite(Mv), Mv, np.nan)
             im = a.imshow(Mv, cmap=cmap, origin="lower", aspect="auto")
             a.set_xticks(range(len(sigma_grid))); a.set_xticklabels([f"{s:g}" for s in sigma_grid])
             a.set_yticks(range(len(sigma_min_grid))); a.set_yticklabels([f"{s:g}" for s in sigma_min_grid])
@@ -653,31 +679,46 @@ def train_neural_fm(model, steps=4000, batch=256, width=128, lr=2e-3, seed=0, ve
         target = Delta[j] + G * np.sqrt(c2) * xi                  # u_j(t, z)
         lr_k = lr * 0.5 * (1 + np.cos(np.pi * k / steps))         # cosine decay
         loss = net.step(z, t[:, 0], target, lr_k)
-        if verbose and (k + 1) % (steps // 4) == 0:
+        if verbose and (k + 1) % max(1, steps // 4) == 0:
             print(f"  step {k + 1:5d}  FM loss {loss:.3g}")
     return net
 
 
 def compare_neural_fm(model, test=None, horizon=None, net=None, n_samples=50, steps=4000, seed=0, plot=True):
-    """Compare the closed-form field with a trained neural FM model: velocity gap along flow time on and off
-    the data, and the forecasts of both (same particles, same integrator)."""
+    """Compare the closed-form field with a trained neural FM model: velocity gap along flow time on the
+    bridges and at points pushed off them, and the forecasts of both (same initial particles, same integrator).
+    The gap is measured against the dense field, the exact minimizer of the training loss; if the model uses
+    top-k aggregation, the gap of the top-k field to the dense one is shown as well."""
     rng = np.random.default_rng(seed)
     if net is None:
         net = train_neural_fm(model, steps=steps, seed=seed)
     ts = np.linspace(0.025, 0.975, 20)
     gap = {"on bridges": [], "off data": []}
+    topk_gap = []
     j = rng.integers(model.M, size=400)
+    truncated = model.topk is not None and model.topk < model.M
     for t in ts:
         c2, _, m = model.bridge(t)
         on = m[j] + np.sqrt(c2) * rng.standard_normal((400, model.D))
-        off = m[j] + max(0.3, 5 * np.sqrt(c2)) * rng.standard_normal((400, model.D))   # well outside the bridges
+        off = m[j] + max(0.3, 5 * np.sqrt(c2)) * rng.standard_normal((400, model.D))   # pushed off the bridges
         for name, z in (("on bridges", on), ("off data", off)):
-            vf, vn = model.velocity(z, t), net(z, t)
+            topk0 = model.topk
+            model.topk = None                                     # dense reference field
+            try:
+                vf = model.velocity(z, t)
+            finally:
+                model.topk = topk0
+            vn = net(z, t)
             gap[name].append(np.linalg.norm(vn - vf, axis=1).mean() / np.linalg.norm(vf, axis=1).mean())
+            if truncated and name == "on bridges":
+                topk_gap.append(np.linalg.norm(model.velocity(z, t) - vf, axis=1).mean() / np.linalg.norm(vf, axis=1).mean())
     res = dict(net=net, t=ts, gap={k: np.array(v) for k, v in gap.items()})
+    if truncated:
+        res["topk_gap"] = np.array(topk_gap)
     if test is not None or horizon is not None:
         H = len(test) if test is not None else horizon
-        z = model.last_state + model.sigma_min * rng.standard_normal((n_samples, model.D))
+        rng_f = np.random.default_rng(seed)                      # the same initial particles as model.forecast
+        z = model.last_state + model.sigma_min * rng_f.standard_normal((n_samples, model.D))
         out, h = [], 1.0 / model.ode_steps
         for _ in range(H):
             for i in range(model.ode_steps):
@@ -695,9 +736,13 @@ def compare_neural_fm(model, test=None, horizon=None, net=None, n_samples=50, st
         fig, ax = plt.subplots(1, ncol, figsize=(6.2 * ncol, 3.8), squeeze=False)
         ax = ax[0]
         ax[0].plot(ts, res["gap"]["on bridges"], color=COLORS["mean"], lw=2, label="on the bridges (training data)")
-        ax[0].plot(ts, res["gap"]["off data"], color=COLORS["correction"], lw=2, label="off the data")
+        ax[0].plot(ts, res["gap"]["off data"], color=COLORS["correction"], lw=2, label="pushed off the bridges")
+        if truncated and res["topk_gap"].max() > 1e-6:
+            ax[0].plot(ts, res["topk_gap"], ":", color=COLORS["mean"], lw=1.6, label=f"top-{model.topk} FreeFM vs dense")
+        elif truncated:                                          # too small to draw on this scale
+            ax[0].plot([], [], ":", color=COLORS["mean"], label=f"top-{model.topk} FreeFM vs dense: below 1e-6")
         _plain_log(ax[0]); ax[0].set_xlabel("flow time t")
-        ax[0].set_title("relative gap |v_θ − v̂| / |v̂|"); ax[0].legend(fontsize=8)
+        ax[0].set_title("relative gap to the dense field v̂"); ax[0].legend(fontsize=8)
         if ncol == 2:
             tt = np.arange(H)
             if test is not None:
@@ -714,7 +759,7 @@ def compare_neural_fm(model, test=None, horizon=None, net=None, n_samples=50, st
 
 
 if __name__ == "__main__":
-    # Example on a chaotic system observed in one coordinate. Replace y with your own series, e.g.
+    # Example on a chaotic system, all three coordinates observed. Replace y with your own series, e.g.
     #   y = np.loadtxt("my_series.csv", delimiter=",")
     def lorenz(T, dt=0.01, s=(1.0, 1.0, 1.0)):
         s, out = np.array(s), np.zeros((T, 3))

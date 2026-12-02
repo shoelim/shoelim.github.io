@@ -571,20 +571,20 @@ animate_forecast(res, dims=[0, 2])  # columns 0 and 2, animated</code></pre>
         <code>forecast_from_files("train.txt", None, horizon=100)</code>.</li>
       <li><strong>Arrays instead of files?</strong> <code>freefm_forecast(train, test, dims=[0, 2])</code> takes NumPy arrays of
         shape (T,) or (T, d).</li>
-      <li><strong>Size:</strong> FreeFM stores every transition. A few thousand rows take about 10–20 s on a laptop CPU.</li>
+      <li><strong>Size:</strong> FreeFM stores every transition. A few thousand rows take about a minute on a laptop CPU.</li>
     </ul>
     <figure>
       <a href="figures/lab_forecast.png"><img src="figures/lab_forecast.png" alt="FreeFM forecast of the three Lorenz-63 coordinates against the held-out ground truth, with a 10 to 90 percent band." loading="lazy" width="1100" height="869"></a>
       <figcaption><strong>Plug-and-play forecast</strong> from the example <code>train.txt</code> and <code>test.txt</code>
       (Lorenz-63, 3,850 observed steps and 150 held out), with <code>DIMS = None</code>. Validation picks
-      $\sigma_{\min}=\sigma=0.01$ (standardized units). MSE 1.70 and CRPS 0.80, against a test variance of about 210.</figcaption>
+      $\sigma_{\min}=\sigma=0.01$ (standardized units). MSE 4.06 and CRPS 1.17, against a test variance of about 210.</figcaption>
     </figure>
     <details>
       <summary>Only $x(t)$ observed: a delay-embedded forecast</summary>
       <figure>
         <img src="figures/lab_univariate.png" alt="Univariate FreeFM forecast of the Lorenz x coordinate with a delay embedding." loading="lazy" width="1100" height="319">
         <figcaption>The same split with only $x$ observed, <code>lags=3, lag_step=8</code>. The state is
-        $(x_{k-16}, x_{k-8}, x_k)$. The band widens where the delayed coordinates no longer pin down the path. MSE 10.3,
+        $(x_{k-16}, x_{k-8}, x_k)$. The band widens where the delayed coordinates no longer pin down the path. MSE 17.0,
         test variance 48.</figcaption>
       </figure>
     </details>
@@ -595,8 +595,8 @@ animate_forecast(res, dims=[0, 2])  # columns 0 and 2, animated</code></pre>
         <tbody>
           <tr><td><code>sigma_min</code></td><td>bridge width at both ends: the attention temperature near $t=0,1$ and the initial particle spread</td><td>small: nearest-neighbour replay; large: smoothing</td></tr>
           <tr><td><code>sigma</code></td><td>extra width mid-path, and so the size of the score correction</td><td><code>sigma=0</code> removes the correction exactly</td></tr>
-          <tr><td><code>topk</code></td><td>attend only to the $k$ nearest bridges</td><td><code>None</code> is the exact field</td></tr>
-          <tr><td><code>ode_steps</code></td><td>Euler steps per forecast step</td><td>raise it when $\sigma_{\min}$ is small (stiffness)</td></tr>
+          <tr><td><code>topk</code></td><td>sum only over the $k$ nearest bridges (distances to all are still computed)</td><td><code>None</code> is the exact field</td></tr>
+          <tr><td><code>ode_steps</code></td><td>Euler steps per forecast step (100 by default)</td><td>raise it when $\sigma$ is much larger than $\sigma_{\min}$ (stiffness)</td></tr>
           <tr><td><code>lags</code>, <code>lag_step</code></td><td>delay embedding of the state</td><td>needed for univariate or partial observations</td></tr>
           <tr><td><code>n_samples</code></td><td>number of particles</td><td>more give smoother bands</td></tr>
         </tbody>
@@ -623,13 +623,13 @@ animate_forecast(res, dims=[0, 2])  # columns 0 and 2, animated</code></pre>
 <pre><code>from freefm_lab import explain_step, sweep_bandwidths, compare_neural_fm
 
 T = explain_step(res["model"])   # trace the next step from the end of train
-T["table"]    # top transitions: series, time, share, replay, correction</code></pre>
-<pre><code>1 of 3849 transitions contribute; split is exact to 1.1e-16
- rank  series  time   share   |replay|  |correction|
-    1       0  1725  100.0%    1.5905      0.0088</code></pre>
+T["table"]    # top transitions: series, time, relative size, replay, correction</code></pre>
+<pre><code>1 of 3849 transitions contribute; split is exact to 1.7e-16
+ rank  series  time  rel.size  |replay|  |correction|
+    1       0  1725    100.0%    1.5905      0.0017</code></pre>
     <p>
       At the bandwidths validation chose, the next step is carried entirely by one transition: the move the trajectory made
-      at time index 1725. The correction is about 0.5% of the replay. Here FreeFM is replaying a single past moment. Widening the
+      at time index 1725. The correction is about 0.1% of the replay. Here FreeFM is replaying a single past moment. Widening the
       bridges to $\sigma_{\min}=\sigma=0.1$ changes the mechanism:
     </p>
     <figure>
@@ -651,23 +651,24 @@ T["table"]    # top transitions: series, time, share, replay, correction</code><
 <pre><code># grids over sigma_min and sigma, scored on the end of train
 out = sweep_bandwidths(res["train"])</code></pre>
     <figure>
-      <a href="figures/lab_sweep.png"><img src="figures/lab_sweep.png" alt="Four heatmaps over sigma_min and sigma: validation CRPS, effective transitions, share of velocity from the correction, and novelty." loading="lazy" width="1210" height="880"></a>
+      <a href="figures/lab_sweep.png"><img src="figures/lab_sweep.png" alt="Four heatmaps over sigma_min and sigma: validation CRPS, effective transitions, share of velocity from the correction, and distance from stored successors." loading="lazy" width="1210" height="880"></a>
       <figcaption><strong>One map, four views.</strong> For each $(\sigma_{\min}, \sigma)$: one-step validation CRPS; the
-      effective number of transitions; the share of the velocity carried by the correction; and <em>novelty</em>, the distance
-      from each one-step sample to the nearest stored successor in units of the bank's typical spacing. Novelty near or below 1
-      means the sample lands on a stored state.</figcaption>
+      effective number of transitions and the share of the velocity carried by the correction, both averaged along the
+      validation particles' actual paths; and the distance from each one-step sample to the nearest stored successor, in units
+      of the bank's typical spacing. A distance near or below 1 means the sample lands on a stored state. A larger distance is
+      not better generalization by itself (noise and integration error raise it too), so read it with the CRPS.</figcaption>
     </figure>
     <ul>
-      <li><strong>Bottom left</strong> (small $\sigma_{\min}$, $\sigma=0$): one transition in play, zero correction, samples within
-        half a spacing of a stored state. This is replay. On this clean, densely sampled trajectory it also has the best one-step
+      <li><strong>Bottom left</strong> (small $\sigma_{\min}$, $\sigma=0$): one transition in play, zero correction, samples about
+        half a spacing from a stored state. This is replay. On this clean, densely sampled trajectory it also has the best one-step
         CRPS, so memorization is optimal for one-step accuracy.</li>
-      <li><strong>Up the $\sigma_{\min}$ axis</strong>: more transitions blend (18 at 0.1, about 130 at 0.3), samples move away from
+      <li><strong>Up the $\sigma_{\min}$ axis</strong>: more transitions blend (18 at 0.1, about 125 at 0.3), samples move away from
         stored states, and one-step CRPS degrades by smoothing.</li>
-      <li><strong>Along the $\sigma$ axis</strong>: the score correction grows from exactly zero to about a third of the velocity.
+      <li><strong>Along the $\sigma$ axis</strong>: the score correction grows from exactly zero to a third or more of the velocity at $\sigma=0.3$ (four-fifths when $\sigma_{\min}$ is smallest).
         It is the only mechanism beyond soft replay.</li>
-      <li><strong>Bottom right</strong> ($\sigma_{\min}=0.003$, $\sigma=0.3$): stiffness. $G_t$ scales like
-        $\sigma^2/\sigma_{\min}^2$ near the ends, 20 Euler steps overshoot, and novelty jumps to 65. Raise
-        <code>ode_steps</code> there.</li>
+      <li><strong>Bottom right</strong> ($\sigma_{\min}=0.003$, $\sigma=0.3$): stiffness. $|G_t|$ reaches
+        $\sigma^2/(2\sigma_{\min}^2) = 5000$ at the ends, so even 100 Euler steps overshoot: the one-step CRPS is over 500 times the
+        best. Keep $\sigma$ within a few times $\sigma_{\min}$, or raise <code>ode_steps</code> a lot.</li>
     </ul>
 
     <h3 id="lab-neural">Compare with a trained neural FM model</h3>
@@ -679,18 +680,19 @@ cmp = compare_neural_fm(res["model"], res["test"])</code></pre>
       precisely what the network does not reproduce.
     </p>
     <figure>
-      <a href="figures/lab_neural.png"><img src="figures/lab_neural.png" alt="Left: relative gap between the neural and closed-form velocities over flow time, on and off the data. Right: forecasts of both against the truth." loading="lazy" width="1364" height="418"></a>
-      <figcaption><strong>Same objective, two forecasters.</strong> Left: the relative velocity gap on the bridges (where the loss
-      has data) and off them. Right: both forecasts on the held-out window, from the same starting state with the same number of particles and the same integrator.</figcaption>
+      <a href="figures/lab_neural.png"><img src="figures/lab_neural.png" alt="Left: relative gap between the neural and the dense closed-form velocity over flow time, on the bridges and at points pushed off them. Right: forecasts of both against the truth." loading="lazy" width="1364" height="418"></a>
+      <figcaption><strong>Same objective, two forecasters.</strong> Left: the relative gap to the dense closed-form field, on the
+      bridges (where the loss has data) and at points pushed off them. Right: both forecasts on the held-out window, from the same starting particles with the same integrator.</figcaption>
     </figure>
     <ul>
       <li><strong>On the bridges</strong> the network matches $\hat v$ to within 2–7%. The fit is best mid-path, where $\hat v$ is smoothest,
         and worst near the ends, where attention is sharpest.</li>
-      <li><strong>Off the data</strong> the two differ by 17–80%. The objective says nothing about these points, so the network's own
-        inductive bias, smooth interpolation, takes over.</li>
+      <li><strong>Pushed off the bridges</strong> the two differ by 17–80%. The objective puts little or no data at these points, so the
+        network's own inductive bias, smooth interpolation, takes over.</li>
       <li><strong>Rollouts leave the bridges</strong>, so behaviour off the data decides multi-step forecasts. Here the network forecasts
-        better: MSE 0.04 against 1.70 in this window. It also won in 8 of the 9 windows we tried on this trajectory (median MSE 0.08
-        against 4.3), and widening FreeFM's bandwidths did not close the gap. On one clean, densely sampled trajectory, smooth
+        better: MSE 0.017 against 4.06 in this window. It also won in all 9 windows of 150 steps we tried on this trajectory
+        (one every 225 steps; median MSE 0.02 against 4.1), and widening FreeFM's bandwidths to $\sigma_{\min}=\sigma=0.1$ made it
+        worse, not better. On one clean, densely sampled trajectory, smooth
         interpolation between stored transitions beats retrieval. On the paper's 135-system benchmark, with 20 trajectories per
         system, FreeFM came out ahead on average <a class="cite-ref" href="#ref-1">[1]</a>.</li>
     </ul>

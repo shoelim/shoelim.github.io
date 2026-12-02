@@ -2,7 +2,7 @@
    Online, everything is fetched fresh (and the cache refreshed), so an update never mixes old and new files;
    offline, the cached copies are used. Bump VERSION when the file list changes. */
 'use strict';
-var VERSION = 'freefm-lab-v4';
+var VERSION = 'freefm-lab-v5';
 var EXAMPLES = ['nyc-taxi', 'santafe-laser', 'sunspots', 'elnino-sst', 'beijing-air', 'lorenz'];
 var FILES = ['./', 'app.css', 'app.js', 'engine.js', 'manifest.json', 'icons/icon-192.png', 'icons/icon-512.png',
   '/assets/fonts/blog/source-serif-4-latin-600-normal.woff2', '/assets/fonts/blog/inter-latin-400-normal.woff2',

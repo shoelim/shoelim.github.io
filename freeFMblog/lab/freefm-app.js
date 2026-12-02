@@ -19,7 +19,7 @@
       num('lags', 'Delays in the state (lags; try 3 for one column)', 1, 1, 20) +
       num('lagStep', 'Spacing between delays (lag_step)', 1, 1, 200) +
       num('nSamples', 'Particles', 50, 5, 400) +
-      num('odeSteps', 'Euler steps per forecast step', 20, 2, 200) +
+      num('odeSteps', 'Euler steps per forecast step', 100, 2, 200) +
     '</div></details>' +
     '<p class="ffm-line"><button type="button" class="ffm-btn ffm-run" disabled>Run forecast</button>' +
       '<button type="button" class="ffm-btn ffm-cancel" hidden>Cancel</button>' +

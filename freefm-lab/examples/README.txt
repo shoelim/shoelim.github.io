@@ -5,7 +5,8 @@ Upload both files; FreeFM forecasts as many steps as test.txt has rows.
 "Delays" = the app's default: exactly what the app's "Suggest delays" button returns for that data, i.e. the setting
 with the lowest CRPS averaged over three backtest windows at the end of train.txt, each as long as the forecast
 (up to 200 steps), trying both delays one row apart and, when train.txt shows a cycle, delays spaced across it;
-test.txt is never used. Close calls are noted: with few windows, near-equal settings can swap places.
+test.txt is never used. For speed, Suggest compares settings with 20 Euler steps per forecast step; the forecast
+itself uses 100. Close calls are noted: with few windows, near-equal settings can swap places.
 
 Forecast lengths. Four examples forecast one natural cycle: taxi 24 hours, El Nino 12 months, sunspots 11 years,
 Beijing 7 days. We chose this rule after seeing that FreeFM's accuracy falls off over longer forecasts, so it favours

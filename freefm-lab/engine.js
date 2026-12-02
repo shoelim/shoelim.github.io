@@ -558,7 +558,7 @@ function coverage(test, q10, q90, H, d) {
 /* ---------- the whole pipeline ---------- */
 function run(opt, progress) {
   var y = opt.train, T = opt.T, d = opt.d, L = opt.lags || 1, s = opt.lagStep || 1, seed = opt.seed || 0;
-  var S = opt.nSamples || 50, steps = opt.odeSteps || 20, valFrac = opt.valFrac || 0.2;
+  var S = opt.nSamples || 50, steps = opt.odeSteps || 100, valFrac = opt.valFrac || 0.2;
   var gMin = opt.sigmaMinGrid || [0.01, 0.03, 0.1], gSig = opt.sigmaGrid || [0.01, 0.03, 0.1];
   var H = opt.test ? opt.H : opt.horizon, sz = checkSizes(T, L, s, valFrac), nFit = sz.nFit, i, k;
 
@@ -613,6 +613,7 @@ function run(opt, progress) {
    to three consecutive backtest windows of H rows. For each setting the bandwidths are chosen once, on the rows before
    the first window; each window is then forecast from the rows before it, so every window is out of sample. For speed
    only the most recent SUGGEST_ROWS rows of train.txt are used. */
+/* Suggest compares settings with at most 20 Euler steps per forecast step, for speed (the forecast itself defaults to 100) */
 var SUGGEST_ROWS = 2000, SUGGEST_MAXH = 200;
 function suggest(opt, progress) {
   var d = opt.d, s = opt.lagStep || 1, seed = opt.seed || 0, steps = Math.min(opt.odeSteps || 20, 20);

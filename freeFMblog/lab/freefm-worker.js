@@ -139,7 +139,7 @@ function rolloutRaw(start, bank, K, S, smin, sig, steps, seed) {
 /* ---------- the whole pipeline ---------- */
 function run(opt, progress) {
   var y = opt.train, T = opt.T, d = opt.d, L = opt.lags || 1, s = opt.lagStep || 1;
-  var S = opt.nSamples || 50, steps = opt.odeSteps || 20, valFrac = opt.valFrac || 0.2;
+  var S = opt.nSamples || 50, steps = opt.odeSteps || 100, valFrac = opt.valFrac || 0.2;
   var gMin = opt.sigmaMinGrid || [0.01, 0.03, 0.1], gSig = opt.sigmaGrid || [0.01, 0.03, 0.1];
   var H = opt.test ? opt.H : opt.horizon, span = (L - 1) * s;
   var nFit = Math.floor(T * (1 - valFrac));
