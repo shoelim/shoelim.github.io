@@ -138,11 +138,25 @@ title: "FreeFM: Forecasting Dynamical Systems Without Training a Neural Network"
     <p>Interested in exploring the math behind FreeFM in depth? See <a href="math/">The Mathematics of FreeFM</a>.</p>
 
     <figure>
-      <img src="figures/freefm_overview.png" alt="FreeFM overview: historical transitions form a memory bank; a training-free sampler integrates the closed-form velocity using attention over the bank; repeating the step gives an ensemble forecast." loading="lazy" width="1400" height="707">
-      <figcaption><strong>FreeFM at a glance.</strong> Observed transitions $(x_0^{(j)}, x_1^{(j)})$ form a memory bank.
-      Each forecast step integrates a closed-form flow from the current state, with velocities blended by attention over the
-      bank. Repeating the step with many particles gives a probabilistic forecast.</figcaption>
+      <video id="summary-video" controls autoplay muted loop playsinline preload="metadata" width="1280" height="720"
+        poster="figures/freefm_summary_poster.jpg"
+        aria-label="FreeFM in 50 seconds: a Lorenz-63 trajectory becomes a memory bank of transitions; the theorem giving the closed-form flow-matching velocity; a cloud of particles carried one step ahead by it; the resulting ensemble forecast with its uncertainty band; and forecasts of the six example datasets in FreeFM Lab.">
+        <source src="figures/freefm_summary.mp4" type="video/mp4">
+      </video>
+      <script>
+        (function () {
+          var v = document.getElementById('summary-video');
+          if (v && window.matchMedia && window.matchMedia('(prefers-reduced-motion: reduce)').matches) { v.removeAttribute('autoplay'); v.pause(); }
+        })();
+      </script>
+      <figcaption><strong>FreeFM in 50 seconds.</strong> Observed transitions $(x_0^{(j)}, x_1^{(j)})$ form a memory bank. The
+      velocity that empirical flow matching would train a network to learn has a closed form: attention over the bank, plus a
+      score correction. Integrating it carries a cloud of particles one step ahead, and repeating the step gives a probabilistic
+      forecast. The Lorenz-63 scenes are computed with the <a href="#lab">FreeFM lab</a>, the one-step scene with wider bandwidths
+      than the tuned ones so the step is visible; the six example forecasts are FreeFM Lab's, with its default settings.</figcaption>
     </figure>
+    <p><strong>Try it on your own data:</strong> <a href="/freefm-lab/">FreeFM Lab</a> runs FreeFM in your browser, with nothing
+      to install and nothing uploaded.</p>
 
     <!-- 1 -->
     <h2 id="why"><span class="num">1.</span>Why forecast without training?</h2>
