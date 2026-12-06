@@ -117,6 +117,14 @@ title: "FreeFM Lab: Q&A"
       <h3>What are the baselines?</h3>
       <p>The average of train.txt, the last value, the last cycle repeated, and automatic ARIMA, all fitted on train.txt only.</p>
     </div>
+    <div class="qa-item" id="why-no-neural">
+      <h3>Why not compare with neural networks or foundation models?</h3>
+      <p>The Lab compares against classical baselines that are easy to interpret and run in your browser in seconds. Neural
+        networks need training, and foundation models need large downloads or a server, which the Lab is built to avoid.
+        Comparisons with trained neural models are in the <a href="https://arxiv.org/abs/2602.08318">paper</a> and the
+        <a href="/freeFMblog/">blog post</a>, including a case where a trained network does better. More baselines will be
+        added as the Lab grows.</p>
+    </div>
     <div class="qa-item" id="when-not">
       <h3>When should I not rely on it?</h3>
       <p>When the Lab flags an unfamiliar situation, for long forecasts of very regular data, for spiky signals such as
