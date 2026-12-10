@@ -1,0 +1,648 @@
+---
+layout: null
+permalink: /recoupleblog/
+title: "ReCouple: Coarse-Graining Optimal Transport for Few-Step Flow Matching"
+---
+{% raw %}<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>ReCouple: Coarse-Graining Optimal Transport for Few-Step Flow Matching</title>
+  <meta name="description" content="Which noise is paired with which data point decides how straight a flow-matching model's paths are. ReCouple builds a cheap, coarse-grained optimal-transport pairing once, offline, and post-trains a pretrained model on it, with no rollouts and no teacher.">
+  <meta name="author" content="Soon Hoe Lim">
+  <meta property="og:title" content="ReCouple: Coarse-Graining Optimal Transport for Few-Step Flow Matching">
+  <meta property="og:description" content="A controllable family of optimal-transport couplings for rollout-free post-training of flow matching, and what it says about which couplings help at which number of steps.">
+  <meta property="og:image" content="https://shoelim.github.io/recoupleblog/figures/recouple_overview.png">
+  <meta name="theme-color" content="#1b1d20">
+  <script>
+    var mode = 'dark';
+    try {
+      if (localStorage.getItem('display') === 'bright') {
+        mode = 'bright';
+      }
+    } catch (e) {}
+
+    if (mode === 'dark') {
+      document.documentElement.setAttribute('data-theme', 'dark');
+    }
+  </script>
+  <link rel="stylesheet" href="/assets/katex/katex.min.css">
+  <link rel="stylesheet" href="/assets/blog/blog.css">
+  <script defer src="/assets/katex/katex.min.js"></script>
+  <script defer src="/assets/katex/auto-render.min.js"></script>
+  <script defer src="/assets/blog/blog.js"></script>
+</head>
+<body>
+
+<header class="sticky-header">
+  <div class="sticky-header-inner">
+    <a class="home-link" href="/">Soon Hoe Lim</a>
+    <span class="sticky-title">ReCouple: Coarse-Graining OT for Flow Matching</span>
+    <div class="display-toggle" role="group" aria-label="Display">
+      <button type="button" data-display="bright" aria-pressed="false" title="Bright display" aria-label="Bright display">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><circle cx="12" cy="12" r="4.2"/><path d="M12 2.5v2.2M12 19.3v2.2M4.6 4.6l1.6 1.6M17.8 17.8l1.6 1.6M2.5 12h2.2M19.3 12h2.2M4.6 19.4l1.6-1.6M17.8 6.2l1.6-1.6"/></svg>
+      </button>
+      <button type="button" data-display="dark" aria-pressed="true" title="Dark display" aria-label="Dark display">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round" aria-hidden="true"><path d="M20 14.5A8.5 8.5 0 0 1 9.5 4a8.5 8.5 0 1 0 10.5 10.5z"/></svg>
+      </button>
+    </div>
+  </div>
+</header>
+
+<section class="hero">
+  <div class="wrap">
+    <a class="back-link" href="/projects/">&larr; Back to Projects</a>
+    <h1 class="blog-title">ReCouple: Coarse-Graining Optimal Transport for Few-Step Flow Matching</h1>
+    <p class="blog-subtitle">
+      Which noise sample is paired with which data point decides how straight a flow-matching model's paths are, and so
+      how few steps it needs. Optimal transport gives the straightest pairing, but it is expensive, the data are finite, and
+      the straightest flow is not always the easiest one for a network to learn. ReCouple builds a cheap, coarse-grained
+      optimal-transport pairing once, offline, and fine-tunes a pretrained model on it, with no rollouts and no teacher.
+    </p>
+    <p class="blog-meta">
+      Based on <a href="https://arxiv.org/abs/2610.41269"><em>Coarse-Graining Optimal Transport for Rollout-Free Post-Training of Flow Matching</em></a>
+      by Soon Hoe Lim, Aditi Gupta, Michael W. Mahoney, and N. Benjamin Erichson.
+    </p>
+  </div>
+</section>
+
+<section class="authors">
+  <div class="wrap authors-grid">
+    <div>
+      <p class="col-label">Author</p>
+      <p class="col-body"><a href="/">Soon Hoe Lim</a></p>
+    </div>
+    <div>
+      <p class="col-label">Affiliation</p>
+      <p class="col-body">KTH Royal Institute of Technology<br>Nordita, KTH and Stockholm University</p>
+    </div>
+    <div>
+      <p class="col-label">Resources</p>
+      <p class="col-body">
+        <a href="https://arxiv.org/abs/2610.41269">Paper</a> &middot;
+        <a href="https://github.com/shoelim/recouple">Code</a> &middot;
+        <a href="https://colab.research.google.com/github/shoelim/shoelim.github.io/blob/main/recoupleblog/ReCouple_Figure1_minimal.ipynb">Notebook</a> &middot;
+        <a href="ReCouple_Figure1_minimal.ipynb" download>Notebook file</a><br>
+        Updated December 2026
+      </p>
+    </div>
+  </div>
+</section>
+
+<div class="layout">
+  <nav class="toc" aria-label="Contents">
+    <h4>Contents</h4>
+    <ol>
+      <li><a href="#why">Why the coupling matters</a></li>
+      <li><a href="#setup">Flow matching depends on a coupling</a></li>
+      <li><a href="#sdot">The ideal: semi-discrete OT</a></li>
+      <li><a href="#recouple">ReCouple: coarse-grained OT</a></li>
+      <li><a href="#plus">ReCouple+: more noise per data point</a></li>
+      <li><a href="#plusplus">Straight is not the same as learnable</a></li>
+      <li><a href="#recipe">The post-training recipe</a></li>
+      <li><a href="#results">Results</a></li>
+      <li><a href="#lessons">Resolution matching</a></li>
+      <li><a href="#reproduce">Reproduce Figure 1</a></li>
+      <li><a href="#notes">Practical notes</a></li>
+      <li><a href="#citation">Citation &amp; references</a></li>
+    </ol>
+  </nav>
+
+  <main class="body">
+
+    <div class="toc-inline">
+      <h3>Contents</h3>
+      <ol>
+        <li><a href="#why">Why the coupling matters</a></li>
+        <li><a href="#setup">Flow matching depends on a coupling</a></li>
+        <li><a href="#sdot">The ideal: semi-discrete OT</a></li>
+        <li><a href="#recouple">ReCouple: coarse-grained OT</a></li>
+        <li><a href="#plus">ReCouple+: more noise per data point</a></li>
+        <li><a href="#plusplus">Straight is not the same as learnable</a></li>
+        <li><a href="#recipe">The post-training recipe</a></li>
+        <li><a href="#results">Results</a></li>
+        <li><a href="#lessons">Resolution matching</a></li>
+        <li><a href="#reproduce">Reproduce Figure 1</a></li>
+        <li><a href="#notes">Practical notes</a></li>
+        <li><a href="#citation">Citation &amp; references</a></li>
+      </ol>
+    </div>
+
+    <div class="key-idea">
+      <p><strong>TL;DR:</strong> <strong>ReCouple</strong> pairs a fixed bank of Gaussian noise with the training data by solving
+      exact optimal transport (OT) only inside blocks of $B$ consecutive ranks along a random direction, keeping the cheapest of
+      $R$ directions. <strong>ReCouple+</strong> gives each data point $M$ noise samples and converges to semi-discrete OT as
+      $B\to N$ and $M\to\infty$. <strong>ReCouple++</strong> adds an annealed Jacobian penalty, because the straightest flow
+      has a spatially sharp velocity field. A pretrained model is then fine-tuned on these fixed pairs with ordinary flow
+      matching. The lesson: the best coupling is not the most OT-like one, but the one whose resolution matches the data, the
+      network and the number of sampling steps. <a class="cite-ref" href="#ref-1">[1]</a></p>
+    </div>
+
+    <figure>
+      <video id="summary-video" controls autoplay muted loop playsinline preload="metadata" width="1280" height="720"
+        poster="figures/recouple_summary_poster.jpg"
+        aria-label="ReCouple in one minute: a pretrained flow bends its paths and collapses to the mean in one step; random pairs cross while optimal-transport pairs do not; the semi-discrete OT theorem; ReCouple's blockwise matching along a random direction; the ReCouple family; one-step samples before and after post-training.">
+        <source src="figures/recouple_summary.mp4" type="video/mp4">
+      </video>
+      <script>
+        (function () {
+          var v = document.getElementById('summary-video');
+          if (v && window.matchMedia && window.matchMedia('(prefers-reduced-motion: reduce)').matches) { v.removeAttribute('autoplay'); v.pause(); }
+        })();
+      </script>
+      <figcaption><strong>ReCouple in one minute.</strong> A pretrained flow bends its paths, so a single Euler step lands on the
+      mean of the data. Pairing noise with data by optimal transport straightens the paths. ReCouple computes such a pairing
+      cheaply, blockwise along a random direction, and a model post-trained on it finds the 25 modes in one step. Every scene
+      with data uses the models and couplings of the <a href="#reproduce">companion notebook</a>; the blockwise-matching scene
+      uses a 96-point example, with the data scaled up 1.6 times so that each pair is visible.</figcaption>
+    </figure>
+
+    <!-- 1 -->
+    <h2 id="why"><span class="num">1.</span>Why the coupling matters</h2>
+    <p>
+      A flow-matching (FM) model <a class="cite-ref" href="#ref-2">[2]</a> generates a sample by integrating a learned velocity
+      field from noise to data. Each integration step is one network evaluation, so the number of function evaluations (NFE)
+      is the cost of a sample. A model that needs 100 steps is 100 times more expensive than one that needs a single step.
+    </p>
+    <p>
+      How many steps a model needs depends on how curved its paths are, and that is decided by something easy to overlook:
+      <em>which noise sample is paired with which data point during training</em>, the <strong>coupling</strong>. Standard FM
+      pairs them at random. Pairing them by optimal transport (OT) gives straighter paths, but it raises three practical
+      problems:
+    </p>
+    <ol>
+      <li><strong>Cost.</strong> Exact OT between $N$ noise and $N$ data points is an $N\times N$ assignment, cubic in $N$.
+        Minibatch OT <a class="cite-ref" href="#ref-3">[3]</a> is cheap, but each batch sees a tiny piece of the data, so the
+        pairs change from step to step.</li>
+      <li><strong>Finite data, continuous noise.</strong> The data are $N$ points, but the noise is a continuous Gaussian. The
+        right target is <em>semi-discrete</em> OT <a class="cite-ref" href="#ref-4">[4]</a>, which a finite noise bank only
+        approximates.</li>
+      <li><strong>Learnability.</strong> A network has finite capacity. Even a perfectly straight flow can be hard to represent,
+        so training naively on OT pairs need not give a better few-step generator <a class="cite-ref" href="#ref-6">[6]</a>.</li>
+    </ol>
+    <p>
+      ReCouple is a controllable family of OT approximations built to separate these three effects. Each has its own dial:
+      block size $B$, pooling factor $M$, and a smoothness penalty. Turning them one at a time shows how much OT is useful at
+      which number of steps. Throughout, a pretrained model is <strong>post-trained</strong> on a fixed coupling, with no
+      rollouts of the pretrained model and no teacher trajectories.
+    </p>
+
+    <!-- 2 -->
+    <h2 id="setup"><span class="num">2.</span>Flow matching depends on a coupling</h2>
+    <p>
+      Let $\nu=\mathcal N(0,I)$ be the noise and $\hat\mu_N=\frac1N\sum_{i=1}^N\delta_{y_i}$ the training data. A
+      <strong>coupling</strong> $\gamma\in\Pi(\nu,\hat\mu_N)$ is a joint law of (noise, data) pairs with these two marginals.
+      For $(Z,Y)\sim\gamma$, flow matching uses straight lines between the two:
+    </p>
+    $$X_t=(1-t)Z+tY,\qquad U=\dot X_t=Y-Z,\qquad
+      \mathcal L_{\rm CFM}(w;\gamma)=\mathbb E_{(Z,Y)\sim\gamma,\ t\sim U[0,1]}\,\big\|v^w_t(X_t)-U\big\|^2 .$$
+    <p>
+      Each conditional path is straight, but the network sees only $X_t$, not which pair produced it. The best it can do is
+      the average velocity of all the pairs passing through a point, $v^*_t(x;\gamma)=\mathbb E_\gamma[U\mid X_t=x]$. The
+      loss splits accordingly:
+    </p>
+    $$\mathcal L_{\rm CFM}(w;\gamma)=\underbrace{\mathbb E\,\big\|v^w_t(X_t)-v^*_t(X_t;\gamma)\big\|^2}_{\text{realization error}}
+      \;+\;\underbrace{\mathbb E\,\operatorname{tr}\operatorname{Cov}_\gamma\!\big(U\mid X_t\big)}_{A(\gamma):\ \text{ambiguity}} .$$
+    <p>
+      The <strong>ambiguity</strong> $A(\gamma)$ measures how much the pairs passing through the same point disagree. A network
+      cannot remove it, and it is what bends the learned flow: averaging conflicting velocities gives a field whose direction
+      changes along a path, so a coarse Euler step overshoots or undershoots.
+    </p>
+    <p>
+      The extreme case is a single step from $t=0$. With independent pairs, $X_0=Z$ carries no information about $Y$, so
+      $v^*_0(z)=\mathbb E[Y]-z$ and one Euler step sends <em>every</em> sample to the data mean. That is the pretrained model's
+      one-step output in Figure 1: a dot in the middle.
+    </p>
+
+    <figure>
+      <img src="figures/pairs.png" alt="Three panels of line segments from noise samples to data points: independent pairs cross everywhere; ReCouple pairs are nearly parallel; ReCouple+ pairs two noise samples with each data point." loading="lazy" width="1680" height="650">
+      <figcaption><strong>Three couplings of the same data.</strong> Each segment joins a noise sample (grey) to the data point
+      it is paired with (cyan); 250 of the 50,000 data points are shown. Left: independent pairs cross everywhere, so the
+      velocities through a point conflict. Middle: ReCouple's pairs barely cross. Right: ReCouple+ gives each data point two
+      noise samples ($M=2$). <em>Couplings from the companion notebook ($B=512$, $R=16$); pair cost 2.39 (independent),
+      0.72 (ReCouple), 0.72 (ReCouple+).</em></figcaption>
+    </figure>
+
+    <!-- 3 -->
+    <h2 id="sdot"><span class="num">3.</span>The ideal: semi-discrete OT</h2>
+    <p>
+      Which coupling removes the ambiguity? Since the data are finite but the noise is continuous, the natural candidate is the
+      <strong>semi-discrete OT</strong> (SDOT) coupling,
+    </p>
+    $$\gamma^\star_N\in\arg\min_{\gamma\in\Pi(\nu,\hat\mu_N)}\int\|z-y\|^2\,d\gamma(z,y).$$
+    <p>
+      By Brenier's theorem it is given by a map $T^\star_N$ that is piecewise constant. Noise space is split into
+      <strong>Laguerre cells</strong> $L_i$, one per data point, each holding exactly $1/N$ of the Gaussian mass, and every
+      noise sample in $L_i$ is sent to $y_i$.
+    </p>
+    <div class="stmt">
+      <p class="stmt-title">Proposition 1 <span>(straightness of the SDOT flow)</span></p>
+      <p>Along the interpolation $X_t=(1-t)Z+tT^\star_N(Z)$, for every $0\le t&lt;1$,</p>
+      $$\begin{gathered}\operatorname{Cov}\big(\dot X_t\mid X_t\big)=0,\\ \partial_t v^*_t+(v^*_t\cdot\nabla_x)v^*_t=0 .\end{gathered}$$
+      <p>There is no ambiguity, every particle moves at constant velocity, and one Euler step from $t=0$ to $t=1$ recovers
+      $T^\star_N$ exactly.</p>
+    </div>
+    <p>
+      So SDOT is a principled target for few-step generation. Computing it is another matter. It needs a stochastic dual solver
+      over all $N$ data points, and, as Section 6 shows, the field it asks a network to fit is far from simple. ReCouple
+      approximates it in a controlled way instead.
+    </p>
+
+    <!-- 4 -->
+    <h2 id="recouple"><span class="num">4.</span>ReCouple: coarse-grained OT</h2>
+    <p>
+      ReCouple replaces one huge assignment problem by many small ones, and uses a random one-dimensional projection to decide
+      which noise samples may be matched to which data points. Take a data bank $y_{1:N}$ and a fixed bank of Gaussian noise
+      $z_{1:N}$.
+    </p>
+    <div class="algo">
+      <p class="algo-title">ReCouple (Algorithm 1)</p>
+      <ol>
+        <li><strong>Candidates:</strong> start with the identity pairing $\pi_0(i)=i$ as a fallback.</li>
+        <li><strong>Project:</strong> draw a random unit direction $\theta_r$ and sort both banks by $\langle\theta_r,\cdot\rangle$.</li>
+        <li><strong>Block:</strong> cut both sorted lists into consecutive blocks of $B$ ranks, so that data block $b$ faces noise block $b$.</li>
+        <li><strong>Match:</strong> inside each block, solve the exact quadratic assignment in the original space,
+          $\min_{\rho}\sum_{k\in I_b}\|y_{\sigma_r(k)}-z_{\tau_r(\rho(k))}\|^2$, with the Hungarian or Jonker–Volgenant algorithm.</li>
+        <li><strong>Glue:</strong> the block solutions form one permutation $\pi_r$. Score it by $C_N(\pi_r)=\frac1N\sum_i\|y_i-z_{\pi_r(i)}\|^2$.</li>
+        <li><strong>Select:</strong> repeat for $r=1,\dots,R$ and keep the cheapest of $\pi_0,\dots,\pi_R$. The coupling is the fixed set of pairs $(z_{\hat\pi(i)},y_i)$.</li>
+      </ol>
+    </div>
+    <figure>
+      <img src="figures/blocks.png" alt="Left: data and noise points coloured by their rank block along a direction theta. Right: the matches found inside each block." loading="lazy" width="1680" height="640">
+      <figcaption><strong>One ReCouple proposal.</strong> Left: both banks sorted along a random direction $\theta$ (arrow) and
+      cut into blocks of $B=16$ ranks, one colour per block. Right: the exact assignment inside each block. Only points of the
+      same colour can be matched. <em>96 data points (scaled up 1.6 times) and 96 noise samples, so that every pair is visible.</em></figcaption>
+    </figure>
+    <p>The block size $B$ is the <strong>coarse-graining scale</strong>, and its two ends are familiar:</p>
+    <ul>
+      <li><strong>$B=1$:</strong> each block holds one point, so the pairing is rank matching along $\theta$. This is the plan
+        behind min-SWGG <a class="cite-ref" href="#ref-7">[7]</a>, lifted back to the full space.</li>
+      <li><strong>$B=N$:</strong> one block holds everything, and ReCouple is exact empirical OT.</li>
+      <li><strong>In between:</strong> for a fixed $\theta$, $C^\star\le C^\theta_B\le C^\theta_{\rm rank}$, where $C^\star$ is the global
+        OT cost. Each proposal costs $O(NB^2)$ instead of $O(N^3)$.</li>
+    </ul>
+    <p>
+      Two properties matter for post-training. The result is a <strong>permutation</strong>, so both empirical marginals are
+      preserved exactly, which minibatch OT does not do. And the construction never queries the model: it is
+      <strong>rollout-free</strong> and <strong>model-free</strong>, so a weak pretrained model cannot corrupt the pairs.
+    </p>
+    <p>The whole construction fits in a few lines of NumPy and SciPy:</p>
+<pre><code>import numpy as np
+from scipy.optimize import linear_sum_assignment
+
+def recouple(y, z, B=512, R=16, seed=0):
+    """Best-of-R projected block OT. y, z: (N, d). Returns perm: data i -> noise perm[i]."""
+    rng = np.random.default_rng(seed)
+    best = np.arange(len(y))                          # identity fallback
+    best_cost = np.mean(np.sum((y - z) ** 2, axis=1))
+    for _ in range(R):
+        theta = rng.normal(size=y.shape[1]); theta = theta / np.linalg.norm(theta)
+        yo, zo = np.argsort(y @ theta), np.argsort(z @ theta)   # sort both banks along theta
+        perm = np.empty(len(y), dtype=int)
+        for s in range(0, len(y), B):                   # blocks of B consecutive ranks
+            yi, zi = yo[s:s + B], zo[s:s + B]
+            cost = ((y[yi, None, :] - z[None, zi, :]) ** 2).sum(-1)
+            r, c = linear_sum_assignment(cost)          # exact OT inside the block
+            perm[yi[r]] = zi[c]
+        c_perm = np.mean(np.sum((y - z[perm]) ** 2, axis=1))
+        if c_perm &lt; best_cost:
+            best, best_cost = perm, c_perm
+    return best</code></pre>
+    <p>
+      Why sort along a projection rather than cut the banks into random blocks with the same budget? Both keep exactly $NB$
+      admissible pairs, but not the same ones. By an exact identity in the paper, a block structure is good when it supports
+      <em>some</em> perfect matching of small reduced cost, and a well-chosen projection puts nearby points in the same block.
+      On a Gaussian-to-4-mode example ($N=128$, $B=8$, $R=32$), best-of-$R$ ReCouple ends within 0.53 of the global OT cost,
+      against 1.28 for best-of-$R$ random blocks. It also keeps 42% of the global OT matching's pairs inside its blocks, against
+      the 6% that random blocks keep on average <a class="cite-ref" href="#ref-1">[1]</a>.
+    </p>
+    <div class="key-idea">
+      <p><strong>Key insight:</strong> the projection is not the approximation; the exact assignment in the full space is.
+      The projection only decides <em>which</em> small assignment problems to solve. $B$ sets how much of the OT geometry is
+      kept, and $R$ how hard to search for a good coarse-graining.</p>
+    </div>
+
+    <!-- 5 -->
+    <h2 id="plus"><span class="num">5.</span>ReCouple+: more noise per data point</h2>
+    <p>
+      ReCouple pairs each data point with exactly one noise sample from a finite bank. The target from Section 3, though, is a
+      map from the <em>continuous</em> Gaussian. ReCouple+ refines the noise side and leaves the geometry alone:
+    </p>
+    <div class="algo">
+      <p class="algo-title">ReCouple+ (Algorithm 4)</p>
+      <ol>
+        <li><strong>Freeze the geometry:</strong> keep the best direction $\theta^\star$ found by ReCouple.</li>
+        <li><strong>Pool the noise:</strong> use $MN$ Gaussian samples. The first $N$ are ReCouple's bank, so banks are nested as $M$ grows.</li>
+        <li><strong>Capacity-$M$ blocks:</strong> data block $I_q$ ($B$ points) faces the $MB$ noise samples with the matching ranks along $\theta^\star$.</li>
+        <li><strong>Match:</strong> inside each block, assign every noise sample to one data point so that every data point receives exactly $M$. Copying each data point $M$ times turns this into an ordinary $MB\times MB$ assignment, which is exact by the Birkhoff–von Neumann theorem.</li>
+      </ol>
+    </div>
+    <p>The two dials now control two different approximations to SDOT, and the paper makes both limits precise:</p>
+    <div class="stmt">
+      <p class="stmt-title">Theorems 1 and 3 <span>(where ReCouple+ converges)</span></p>
+      <p>With one global block ($B=N$), the ReCouple+ coupling converges to the SDOT coupling $\gamma^\star_N$ in $W_2$,
+      almost surely, as $M\to\infty$. With a fixed $B&lt;N$, it converges instead to <em>block-SDOT</em>: target block $q$
+      receives exactly the Gaussian mass in a slab $\{z:c_{q-1}&lt;\langle\theta,z\rangle\le c_q\}$, transported by
+      semi-discrete OT inside the slab.</p>
+    </div>
+    <p>
+      So $B$ sets the geometry, $M$ sets the source resolution, and only the corner $B=N$, $M\to\infty$ removes both
+      restrictions. The bigger $M$, the more ReCouple+ costs to build: on CIFAR-10, the $M=10$ pairing took 477 minutes against
+      31 for ordinary ReCouple <a class="cite-ref" href="#ref-1">[1]</a>.
+    </p>
+
+    <!-- 6 -->
+    <h2 id="plusplus"><span class="num">6.</span>Straight is not the same as learnable</h2>
+    <p>
+      If SDOT removes all ambiguity, why not just get as close to it as possible? Because the network has finite spatial
+      resolution. Suppose it cannot tell apart states closer than $\sigma$, and sees $W_t=X_t+\sigma\xi$ instead of $X_t$. The
+      best error it can reach is then, for small $\sigma$,
+    </p>
+    $$D_{\gamma,\sigma}(t)=\mathbb E\,\operatorname{tr}\operatorname{Cov}\big(\dot X_t\mid W_t\big)
+      = A_t(\gamma)+\sigma^2\,\mathbb E\big\|\nabla_x v^*_t(X_t;\gamma)\big\|_F^2+O(\sigma^4).$$
+    <p>
+      OT drives the first term to zero but says nothing about the second, the <strong>spatial roughness</strong> of the
+      velocity field. For SDOT that term is as large as it gets:
+    </p>
+    <div class="stmt">
+      <p class="stmt-title">Theorem 4 <span>(spatial regularity of SDOT)</span></p>
+      <p>Inside each moving Laguerre cell the SDOT velocity is $v^*_t(x)=\frac{y_i-x}{1-t}$, so
+      $\nabla_xv^*_t=-\frac{1}{1-t}I$. Where two cells with different targets meet, any Lipschitz field that agrees with
+      $v^*_t$ inside the cells has Lipschitz constant at least $\max\{\tfrac1t,\tfrac1{1-t}\}$.</p>
+    </div>
+    <p>
+      The paths are perfectly straight, but the field that produces them is sharp at both ends of the time interval. It has to
+      separate thousands of cells near $t=0$ and squeeze each one onto a point near $t=1$. Two remedies keep most of the
+      coupling and make the field easier to fit:
+    </p>
+    <ul>
+      <li><strong>Noise-ReCouple</strong> (after <a class="cite-ref" href="#ref-6">[6]</a>) blurs the noise endpoint at every
+        training step, $z\leftarrow\sqrt{1-\beta}\,z+\sqrt\beta\,\epsilon$ with $\beta=0.01$. This keeps the Gaussian marginal
+        but changes the pairs.</li>
+      <li><strong>ReCouple++</strong> keeps the pairs and penalizes the Jacobian directly with a finite-difference proxy,
+        $$R_\sigma(w;t)=\frac{1}{2\sigma^2}\,\mathbb E\,\big\|v^w_t(X_t+\sigma\xi)-v^w_t(X_t)\big\|^2
+          =\tfrac12\,\mathbb E\big\|\nabla_xv^w_t(X_t)\big\|_F^2+O(\sigma^2),$$
+        added to the CFM loss with a weight $\lambda_j$ that is <strong>annealed to zero</strong>, so the last part of
+        training optimizes plain CFM. (The same penalty on ordinary ReCouple pairs is called <strong>ReCouple-AS</strong>.)</li>
+    </ul>
+    <div class="key-idea">
+      <p><strong>Key insight:</strong> straightness is a property of the <em>paths</em>; learnability is a property of the
+      <em>field</em>. OT optimizes the first. The annealed penalty steers the network toward a smoother realization early on,
+      then lets the unregularized objective take over.</p>
+    </div>
+
+    <!-- 7 -->
+    <h2 id="recipe"><span class="num">7.</span>The post-training recipe</h2>
+    <p>Every member of the family uses the same simple loop on top of a pretrained model; only the pairs and the penalty differ.</p>
+    <div class="algo">
+      <p class="algo-title">Post-training on a fixed coupling (Algorithms 2 and 5)</p>
+      <ol>
+        <li><strong>Build the pairs once</strong>, offline: ReCouple, ReCouple+, or any other coupling.</li>
+        <li><strong>Calibrate</strong> (ReCouple++ only): on one fixed batch, set $\lambda_0=\eta\,L_0/R_0$, so that the penalty starts at a fraction $\eta$ of the CFM loss.</li>
+        <li><strong>Each update:</strong> draw a batch of stored pairs $(z,y)$ and times $t\sim U[0,1]$, set $x_t=(1-t)z+ty$ and $u=y-z$.</li>
+        <li><strong>Step</strong> on $\|v^w_t(x_t)-u\|^2+\lambda_j R_\sigma$, with $\lambda_j=\frac{\lambda_0}{2}\big[1+\cos(\pi j/J_{\rm AS})\big]$ for $j&lt;J_{\rm AS}$ and $0$ after.</li>
+        <li><strong>Keep an EMA</strong> of the weights and sample with uniform Euler steps.</li>
+      </ol>
+    </div>
+    <div class="table-wrap">
+      <table>
+        <thead><tr><th>Setting (2D task)</th><th>Value</th></tr></thead>
+        <tbody>
+          <tr><td>Data</td><td>25-mode rotated Gaussian grid, $N=50{,}000$; noise $\mathcal N(0,I_2)$</td></tr>
+          <tr><td>ReCouple</td><td>$B=512$, $R=16$, plus the identity fallback</td></tr>
+          <tr><td>ReCouple+ / ++</td><td>same $\theta^\star$, $M=2$ (100,000 noise samples)</td></tr>
+          <tr><td>Penalty</td><td>$\sigma=5\%$ of the data scale, $\eta=0.25$, annealed over the first 70% of updates</td></tr>
+          <tr><td>Post-training</td><td>10,000 updates, batch 2,048, AdamW (lr $10^{-4}$), EMA 0.999; same for every method</td></tr>
+        </tbody>
+      </table>
+    </div>
+
+    <!-- 8 -->
+    <h2 id="results"><span class="num">8.</span>Results</h2>
+
+    <h3 id="toy">A 25-mode mixture in 2D</h3>
+    <p>
+      Every method starts from the same pretrained model and gets the same post-training budget. The baselines are minibatch OT
+      (OT-CFM, 16 exact OT problems of 128 points per update) <a class="cite-ref" href="#ref-3">[3]</a>, global SDOT solved with
+      OTT-JAX <a class="cite-ref" href="#ref-4">[4]</a>, AlignFlow <a class="cite-ref" href="#ref-5">[5]</a>, and Noise-ReCouple.
+    </p>
+    <figure>
+      <img src="figures/figure1.png" alt="Grid of scatter plots: rows NFE 1, 2, 4, 8; columns ground truth, pretrained, OT-CFM-FT, Noise ReCouple, ReCouple, ReCouple+, ReCouple++." loading="lazy" width="1680" height="980">
+      <figcaption><strong>Figure 1, reproduced.</strong> Samples at 1, 2, 4 and 8 Euler steps from the same starting noise. The
+      pretrained model collapses to the mean in one step and needs several steps to fill the grid. OT-CFM gets the overall shape
+      in one step but blurs the modes. The ReCouple family separates most of the 25 modes at NFE 1 and sharpens them with more
+      steps. <em>Produced by the <a href="#reproduce">companion notebook</a> with the paper's settings, run on a CPU.</em></figcaption>
+    </figure>
+    <div class="table-wrap">
+      <table>
+        <thead>
+          <tr><th>Method</th><th class="num">W2, NFE 1</th><th class="num">NFE 2</th><th class="num">NFE 4</th><th class="num">NFE 8</th><th class="num">$E_{\rm acc}$</th></tr>
+        </thead>
+        <tbody>
+          <tr><td>Pretrained</td><td class="num">0.6103</td><td class="num">0.4092</td><td class="num">0.2119</td><td class="num">0.1362</td><td class="num">57.69</td></tr>
+          <tr><td>OT-CFM-FT</td><td class="num">0.0996</td><td class="num">0.0875</td><td class="num">0.0848</td><td class="num">0.0859</td><td class="num">1.31</td></tr>
+          <tr><td>SDOT</td><td class="num">0.1082</td><td class="num">0.1092</td><td class="num">0.1087</td><td class="num">0.1087</td><td class="num">0.26</td></tr>
+          <tr><td>Noise-ReCouple</td><td class="num">0.0895</td><td class="num">0.0843</td><td class="num">0.0849</td><td class="num">0.0860</td><td class="num">0.53</td></tr>
+          <tr><td>ReCouple</td><td class="num">0.0866</td><td class="num">0.0853</td><td class="num">0.0857</td><td class="num">0.0862</td><td class="num">0.45</td></tr>
+          <tr><td>ReCouple+</td><td class="num">0.0859</td><td class="num">0.0845</td><td class="num">0.0848</td><td class="num">0.0853</td><td class="num">0.44</td></tr>
+          <tr><td>ReCouple++</td><td class="num">0.0863</td><td class="num">0.0840</td><td class="num">0.0843</td><td class="num">0.0849</td><td class="num">0.36</td></tr>
+        </tbody>
+      </table>
+    </div>
+    <p>
+      Here $E_{\rm acc}=\int_0^1\mathbb E\|\partial_tv_t+(\nabla_xv_t)v_t\|^2dt$ is the learned flow's acceleration energy along
+      its own paths; it is zero for a perfectly straight flow. Post-training on any OT-like pairing cuts it by two orders of
+      magnitude, and ReCouple++ has the smallest value in the ReCouple family. The neural SDOT model has the smallest overall, yet
+      its W2 is worse than OT-CFM's and the ReCouple family's at every NFE: straight paths alone do not give good samples. The ReCouple family also keeps
+      high coverage at one step (0.72–0.74, against 0.04 for the pretrained model) and has the lowest sliced W2 at NFE 1
+      <a class="cite-ref" href="#ref-1">[1]</a>.
+    </p>
+    <div class="warning">
+      <p><strong>Reading W2 here:</strong> W2 is computed on 1,000-point subsamples, where two independent sets of
+      <em>real</em> samples are already about 0.085 apart, with a spread of about 0.016 between subsamples. W2 cleanly separates
+      the pretrained model from the post-trained ones. The differences <em>within</em> the ReCouple family (about 0.001) are
+      inside that noise; in our CPU re-run of the notebook all post-trained values shifted together by about 0.006. The
+      acceleration energy and the CIFAR-10 and ImageNet results below are the firmer evidence.</p>
+    </div>
+
+    <h3 id="cifar">CIFAR-10</h3>
+    <p>
+      Here a pretrained rectified-flow U-Net is post-trained for 50,000 updates on each coupling. ReCouple uses $B=2048$ and
+      $R=32$, and ReCouple+ and ++ use $M=10$. FID is averaged over three training seeds; lower is better, and the best
+      rollout-free result in each column is in bold.
+    </p>
+    <div class="table-wrap">
+      <table>
+        <thead>
+          <tr><th>Method</th><th class="num">NFE 1</th><th class="num">NFE 2</th><th class="num">NFE 4</th><th class="num">NFE 8</th><th class="num">NFE 10</th><th class="num">NFE 50</th></tr>
+        </thead>
+        <tbody>
+          <tr><td>RF backbone</td><td class="num">357.3</td><td class="num">165.1</td><td class="num">50.01</td><td class="num">16.82</td><td class="num">13.12</td><td class="num">5.180</td></tr>
+          <tr><td>Fresh-independent FT</td><td class="num">356.8</td><td class="num">165.9</td><td class="num">50.28</td><td class="num">16.85</td><td class="num">13.11</td><td class="num">5.033</td></tr>
+          <tr><td>OT-CFM-FT</td><td class="num">232.7</td><td class="num">90.18</td><td class="num">28.57</td><td class="num">13.34</td><td class="num">11.27</td><td class="num">5.137</td></tr>
+          <tr><td>AlignFlow</td><td class="num">164.9</td><td class="num">58.27</td><td class="num">23.05</td><td class="num">12.86</td><td class="num">11.14</td><td class="num">5.175</td></tr>
+          <tr><td>SD-FM</td><td class="num">159.9</td><td class="num">58.98</td><td class="num">23.20</td><td class="num">12.73</td><td class="num">11.00</td><td class="num">5.087</td></tr>
+          <tr><td>Noise-ReCouple</td><td class="num">133.0</td><td class="num">47.77</td><td class="num">22.85</td><td class="num">16.11</td><td class="num">14.96</td><td class="num">10.31</td></tr>
+          <tr><td>ReCouple ($B=N$)</td><td class="num"><strong>102.1</strong></td><td class="num"><strong>41.52</strong></td><td class="num">23.00</td><td class="num">16.82</td><td class="num">15.66</td><td class="num">10.43</td></tr>
+          <tr><td>ReCouple</td><td class="num">123.2</td><td class="num">45.72</td><td class="num">23.01</td><td class="num">16.62</td><td class="num">15.54</td><td class="num">10.95</td></tr>
+          <tr><td>ReCouple-AS</td><td class="num">122.6</td><td class="num">45.33</td><td class="num"><strong>22.39</strong></td><td class="num">16.14</td><td class="num">15.05</td><td class="num">10.52</td></tr>
+          <tr><td>ReCouple+</td><td class="num">187.9</td><td class="num">68.36</td><td class="num">24.13</td><td class="num">12.66</td><td class="num">10.94</td><td class="num">5.216</td></tr>
+          <tr><td>ReCouple++</td><td class="num">187.1</td><td class="num">67.91</td><td class="num">23.80</td><td class="num"><strong>12.29</strong></td><td class="num"><strong>10.53</strong></td><td class="num"><strong>4.781</strong></td></tr>
+          <tr><td><em>Teacher Reflow (rollouts)</em></td><td class="num"><em>11.42</em></td><td class="num"><em>7.01</em></td><td class="num"><em>5.92</em></td><td class="num"><em>5.54</em></td><td class="num"><em>5.50</em></td><td class="num"><em>5.511</em></td></tr>
+        </tbody>
+      </table>
+    </div>
+    <p>
+      The table shows a crossover. The one-to-one couplings (ReCouple and its global version $B=N$) are best at one and two
+      steps; the pooled couplings (ReCouple+ and ++) are worse there but best from eight steps on; and the penalty improves both
+      branches at moderate and high NFE. The same pattern holds with an OT-CFM backbone. Teacher Reflow, which integrates the
+      pretrained model to make 500,000 training pairs, is better than every rollout-free method up to ten steps, though
+      ReCouple++ beats it at fifty. It is listed for reference but is not rollout-free, so it is not directly comparable <a class="cite-ref" href="#ref-1">[1]</a>.
+    </p>
+
+    <h3 id="imagenet">ImageNet-256</h3>
+    <p>
+      At scale, a pretrained SiT-XL/2 is post-trained on ImageNet-256 latents, with class-conditional pairings of 4,096 points
+      and guidance scale 4.0. FID uses 50,000 samples and Euler sampling.
+    </p>
+    <div class="table-wrap">
+      <table>
+        <thead>
+          <tr><th>Method</th><th class="num">NFE 1</th><th class="num">NFE 2</th><th class="num">NFE 5</th><th class="num">NFE 10</th><th class="num">NFE 25</th><th class="num">NFE 50</th></tr>
+        </thead>
+        <tbody>
+          <tr><td>SiT-XL/2 FM</td><td class="num">275.3</td><td class="num">99.08</td><td class="num">10.17</td><td class="num">12.18</td><td class="num">12.72</td><td class="num">12.65</td></tr>
+          <tr><td>Minibatch OT</td><td class="num">253.9</td><td class="num">90.37</td><td class="num">7.845</td><td class="num">9.036</td><td class="num">9.437</td><td class="num">9.360</td></tr>
+          <tr><td>SD-FM</td><td class="num"><strong>239.6</strong></td><td class="num"><strong>80.83</strong></td><td class="num">8.801</td><td class="num">10.33</td><td class="num">10.83</td><td class="num">10.86</td></tr>
+          <tr><td>ReCouple</td><td class="num">245.6</td><td class="num">82.68</td><td class="num">8.989</td><td class="num">10.64</td><td class="num">11.15</td><td class="num">11.16</td></tr>
+          <tr><td>ReCouple-AS</td><td class="num">246.5</td><td class="num">88.09</td><td class="num">7.275</td><td class="num">7.051</td><td class="num">7.432</td><td class="num">7.539</td></tr>
+          <tr><td>ReCouple++ ($M=2$)</td><td class="num">246.2</td><td class="num">87.65</td><td class="num"><strong>7.226</strong></td><td class="num"><strong>6.960</strong></td><td class="num"><strong>7.358</strong></td><td class="num"><strong>7.302</strong></td></tr>
+        </tbody>
+      </table>
+    </div>
+    <p>
+      The same crossover appears: SD-FM is best at one and two steps, and ReCouple++ from five steps on, about 40% below the
+      backbone's FID at 10 to 50 steps. Within the family, plain ReCouple is best at one and two steps.
+    </p>
+
+    <!-- 9 -->
+    <h2 id="lessons"><span class="num">9.</span>Resolution matching</h2>
+    <p>
+      The ablations on CIFAR-10 separate what each dial does <a class="cite-ref" href="#ref-1">[1]</a>:
+    </p>
+    <div class="table-wrap">
+      <table>
+        <thead><tr><th>Dial</th><th>What it changes</th><th>Effect on FID</th></tr></thead>
+        <tbody>
+          <tr><td><strong>Block size $B$</strong></td><td>gap to global OT cost 0.256 → 0.211 → 0.169 ($B$ = 512, 1024, 2048)</td><td>NFE 1: 137.4 → 130.1 → 123.2; similar from NFE 4 on</td></tr>
+          <tr><td><strong>Pooling $M$</strong></td><td>OT cost reduction 3.91% → 3.97% ($M$ = 2 → 10)</td><td>NFE 1 worse (155.7 → 195.1), NFE 50 better (8.28 → 5.23)</td></tr>
+          <tr><td><strong>Penalty $\eta$</strong></td><td>nothing: the pairs are identical</td><td>NFE 8: 12.61 → 11.94; NFE 50: 5.76 → 5.00 ($\eta$ = 0 → 1)</td></tr>
+          <tr><td><strong>Proposals $R$</strong></td><td>nothing beyond $R=4$: the selected pairing is the same</td><td>no change</td></tr>
+        </tbody>
+      </table>
+    </div>
+    <p>
+      The pooling row is the telling one. Raising $M$ from 2 to 10 barely changes the transport cost, yet it reshapes the whole
+      FID profile across NFE. So transport cost alone does not explain which coupling helps.
+    </p>
+    <div class="key-idea">
+      <p><strong>Key insight:</strong> coupling design is a <strong>resolution-matching</strong> problem, not a race to exact OT.
+      Coarser, one-to-one pairings ($B$) help most in the few-step regime. Finer source resolution ($M$) helps once the sampler
+      has enough steps to resolve a sharper field. The Jacobian penalty controls how hard that field is to realize. The best
+      coupling is the one whose resolution matches the data, the network and the step budget.</p>
+    </div>
+    <div class="warning">
+      <p><strong>Know the limits:</strong></p>
+      <ul>
+        <li><strong>Rollout-based methods are better at low NFE.</strong> On CIFAR-10, Teacher Reflow beats every rollout-free method up to ten steps (FID 11.4 at one step), at the price of 500,000 teacher rollouts.</li>
+        <li><strong>No single member wins everywhere.</strong> Pick $B$ and $M$ for the step budget you will sample with.</li>
+        <li><strong>Pooling is expensive to build.</strong> $M=10$ on CIFAR-10 took 477 minutes of one-time preparation; ordinary ReCouple took 31, and the global $B=N$ assignment 542.</li>
+        <li><strong>The penalty costs training time.</strong> It needs a second network evaluation per step while active: about 157 against 105 minutes of post-training on CIFAR-10.</li>
+        <li><strong>Small differences are noisy.</strong> In the 2D task, the W2 gaps within the family are below the metric's sampling noise.</li>
+      </ul>
+    </div>
+
+    <!-- 10 -->
+    <h2 id="reproduce"><span class="num">10.</span>Reproduce Figure 1</h2>
+    <p>
+      The <a href="https://colab.research.google.com/github/shoelim/shoelim.github.io/blob/main/recoupleblog/ReCouple_Figure1_minimal.ipynb">companion notebook</a>
+      (<a href="ReCouple_Figure1_minimal.ipynb" download>download</a>) reproduces Figure 1 from scratch in one file. It pretrains the base
+      model, builds the ReCouple and ReCouple+ pairings, post-trains the five models, samples them, and draws the grid. Its
+      seeds, settings and random streams are those of the experiment that produced the paper's figure, so on the same hardware
+      it gives the same models. The full run took about 31 minutes on a 2-core CPU. Set <code>QUICK = True</code> for a
+      2-minute smoke run of every cell.
+    </p>
+    <p>The heart of it is one assignment routine shared by ReCouple and ReCouple+, and one post-training loop shared by every method:</p>
+<pre><code>RC_BEST, RC_BEST_PROJECTED, _ = recouple(Y_BANK, Z_BANK, B=512, R=16, base_seed=220)
+Z_POOL = nested_source_bank(Z_BANK, M=2, base_seed=60_000)      # first block = ReCouple's bank
+POOL_SLOTS = projected_block_assignment(Y_BANK, Z_POOL, unit_direction(RC_BEST_PROJECTED["seed"]), B=512, M=2)
+
+MODELS["ReCouple"]   = posttrain("ReCouple",   Z_BANK[RC_BEST["perm"]], Y_BANK)
+MODELS["ReCouple+"]  = posttrain("ReCouple+",  POOLED_Z, POOLED_Y)
+MODELS["ReCouple++"] = posttrain("ReCouple++", POOLED_Z, POOLED_Y, lambda0=LAMBDA0_PP)</code></pre>
+    <p>
+      The notebook's last section recomputes the W2 and acceleration-energy columns of the 2D table next to the paper's values,
+      with the caveat from Section 8.
+    </p>
+
+    <!-- 11 -->
+    <h2 id="notes"><span class="num">11.</span>Practical notes</h2>
+    <ul>
+      <li>Build the coupling once and reuse it across seeds, backbones and runs; post-training is then ordinary flow matching.</li>
+      <li>For one- and two-step sampling, prefer one-to-one pairings ($M=1$) with the largest block size you can afford.</li>
+      <li>For moderate and high NFE, pool more noise ($M&gt;1$) and add the annealed penalty.</li>
+      <li>Calibrate the penalty as a fraction $\eta$ of the initial CFM loss, and leave the last part of training unregularized.</li>
+      <li>Check how many proposals $R$ you need: on CIFAR-10 the selected direction was already among the first four.</li>
+      <li>Keep the identity pairing as a candidate: it costs nothing and guarantees the selected pairing is never costlier than independent pairs.</li>
+      <li>Evaluate across NFE: a coupling that wins at one step can lose at ten.</li>
+    </ul>
+
+    <h2 id="forward">Looking forward</h2>
+    <p>
+      ReCouple turns "use optimal transport" into three separate questions: how much of the transport geometry to keep, how
+      finely to resolve the continuous noise, and how complex a velocity field the network should be asked to learn. The
+      answers depend on the step budget, which suggests designing couplings for a target NFE rather than for transport cost. The
+      same view applies to any rollout-free post-training scheme, and the family's explicit limits, from rank matching to
+      semi-discrete OT, make it a convenient testbed for studying when better transport turns into better samples.
+    </p>
+    <p class="blog-meta">
+      The video, the coupling figures and Figure 1 were made for this post from the models and couplings of the companion
+      notebook, run with the paper's settings on a CPU. The CIFAR-10 and ImageNet-256 numbers and the ablations are quoted from
+      the paper.
+    </p>
+
+    <!-- Citation -->
+    <h2 id="citation">Citation</h2>
+    <p>If you find this useful, please cite the paper:</p>
+<pre><code>@article{lim2026coarse,
+  title   = {Coarse-Graining Optimal Transport for Rollout-Free
+             Post-Training of Flow Matching},
+  author  = {Lim, Soon Hoe and Gupta, Aditi and Mahoney, Michael W and
+             Erichson, N Benjamin},
+  journal = {arXiv preprint arXiv:2610.41269},
+  year    = {2026}
+}</code></pre>
+
+    <h2 id="references">References</h2>
+    <ol class="refs">
+      <li id="ref-1">S. H. Lim, A. Gupta, M. W. Mahoney, N. B. Erichson. <em>Coarse-Graining Optimal Transport for Rollout-Free Post-Training of Flow Matching.</em>
+        <a href="https://arxiv.org/abs/2610.41269">arXiv:2610.41269</a>, 2026. Code: <a href="https://github.com/shoelim/recouple">github.com/shoelim/recouple</a>.</li>
+      <li id="ref-2">Y. Lipman, R. T. Q. Chen, H. Ben-Hamu, M. Nickel, M. Le. <em>Flow Matching for Generative Modeling.</em>
+        <a href="https://arxiv.org/abs/2210.02747">arXiv:2210.02747</a>, ICLR 2023.</li>
+      <li id="ref-3">A. Tong, N. Malkin, G. Huguet, Y. Zhang, J. Rector-Brooks, K. Fatras, G. Wolf, Y. Bengio. <em>Improving and Generalizing Flow-Based Generative Models with Minibatch Optimal Transport.</em>
+        <a href="https://arxiv.org/abs/2302.00482">arXiv:2302.00482</a>, 2023.</li>
+      <li id="ref-4">A. Mousavi-Hosseini, S. Zhang, M. Klein, et al. <em>Flow Matching with Semidiscrete Couplings.</em> ICLR 2026.</li>
+      <li id="ref-5">L. Kong, M. Tao, Y. Liu, B. Wang, J. Fu, C.-C. Wang, H. Liu. <em>AlignFlow: Improving Flow-Based Generative Models with Semi-Discrete Optimal Transport.</em> ICLR 2026.</li>
+      <li id="ref-6">K.-H. Hui, C. Liu, C.-W. Fu, A. Vahdat, et al. <em>Not-So-Optimal Transport Flows for 3D Point Cloud Generation.</em> ICLR 2025.</li>
+      <li id="ref-7">G. Mahey, L. Chapel, G. Gasso, C. Bonet, N. Courty. <em>Fast Optimal Transport through Sliced Generalized Wasserstein Geodesics.</em> NeurIPS 2023.</li>
+    </ol>
+
+  </main>
+</div>
+
+<footer class="site-footer">&copy; 2026 Soon Hoe Lim. &nbsp;·&nbsp; <a href="/">Home</a> &nbsp;·&nbsp; <a href="/projects/">Projects</a></footer>
+
+</body>
+</html>
+{% endraw %}
