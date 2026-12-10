@@ -51,6 +51,8 @@ items:
         url: https://arxiv.org/abs/2610.41269
       - label: code
         url: https://github.com/shoelim/recouple
+      - label: blogpost
+        url: https://shoelim.github.io/recoupleblog/
 
   - title: "AREX: Affine-Residual Exponential Integrator for Few-Step Sampling in Flow Matching"
     url: https://arxiv.org/abs/2610.03483
