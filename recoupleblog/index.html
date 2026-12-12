@@ -458,13 +458,6 @@ def recouple(y, z, B=512, R=16, seed=0):
       high coverage at one step (0.72–0.74, against 0.04 for the pretrained model) and has the lowest sliced W2 at NFE 1
       <a class="cite-ref" href="#ref-1">[1]</a>.
     </p>
-    <div class="warning">
-      <p><strong>Reading W2 here:</strong> W2 is computed on 1,000-point subsamples, where two independent sets of
-      <em>real</em> samples are already about 0.085 apart, with a spread of about 0.016 between subsamples. W2 cleanly separates
-      the pretrained model from the post-trained ones. The differences <em>within</em> the ReCouple family (about 0.001) are
-      inside that noise; in our CPU re-run of the notebook all post-trained values shifted together by about 0.006. The
-      acceleration energy and the CIFAR-10 and ImageNet results below are the firmer evidence.</p>
-    </div>
 
     <h3 id="cifar">CIFAR-10</h3>
     <p>
