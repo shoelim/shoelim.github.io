@@ -69,6 +69,8 @@ items:
         url: https://arxiv.org/abs/2610.03483
       - label: code
         url: https://github.com/dynamai/AREX
+      - label: blogpost
+        url: https://shoelim.github.io/arexblog/ 
 
   - title: "Variational Streaming Flow: Probabilistic Forecasting in Physical Time"
     url: https://arxiv.org/abs/2610.00976
