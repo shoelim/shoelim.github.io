@@ -1,0 +1,822 @@
+---
+layout: null
+permalink: /arexblog/
+title: "AREX: Affine–Residual Exponential Integrator for Few-Step Sampling in Flow Matching"
+---
+{% raw %}<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>AREX: Affine–Residual Exponential Integrator for Few-Step Sampling in Flow Matching</title>
+  <meta name="description" content="A pretrained flow matching model's velocity field contains an affine part fixed by the mean and covariance of the data. AREX propagates that part exactly, with a closed-form matrix propagator, and spends its few network evaluations only on the residual. Training-free, one network evaluation per step.">
+  <meta name="author" content="Soon Hoe Lim">
+  <meta property="og:title" content="AREX: Affine–Residual Exponential Integrator for Few-Step Sampling in Flow Matching">
+  <meta property="og:description" content="Use the data's mean and covariance to solve part of the sampling ODE exactly, and spend the network evaluations only on what is left.">
+  <meta property="og:image" content="https://shoelim.github.io/arexblog/figures/arex_overview.png">
+  <meta name="theme-color" content="#1b1d20">
+  <script>
+    var mode = 'dark';
+    try {
+      if (localStorage.getItem('display') === 'bright') {
+        mode = 'bright';
+      }
+    } catch (e) {}
+
+    if (mode === 'dark') {
+      document.documentElement.setAttribute('data-theme', 'dark');
+    }
+  </script>
+  <link rel="stylesheet" href="/assets/katex/katex.min.css">
+  <link rel="stylesheet" href="/assets/blog/blog.css">
+  <script defer src="/assets/katex/katex.min.js"></script>
+  <script defer src="/assets/katex/auto-render.min.js"></script>
+  <script defer src="/assets/blog/blog.js"></script>
+  <style>
+    /* ---- "Try it" gallery (page-local; uses the theme variables of blog.css) ---- */
+    .gal { border: 1px solid var(--border); border-radius: 10px; background: var(--bg-2); padding: 1rem 1rem 0.9rem; margin: 1.4rem 0 0.6rem; }
+    .gal-row { display: flex; flex-wrap: wrap; align-items: center; gap: 0.5rem 0.9rem; margin-bottom: 0.75rem; }
+    .gal-label { font-family: var(--sans); font-size: 0.78rem; letter-spacing: 0.06em; text-transform: uppercase; color: var(--muted); min-width: 4.6rem; }
+    .gal input[type=search] { flex: 1 1 18rem; font: inherit; font-family: var(--sans); font-size: 0.95rem; color: var(--text); background: var(--bg);
+      border: 1px solid var(--border); border-radius: 7px; padding: 0.5rem 0.7rem; }
+    .gal input[type=search]:focus { outline: 2px solid var(--accent-soft); border-color: var(--accent); }
+    .gal-prompts { display: flex; flex-wrap: wrap; gap: 0.45rem; margin-bottom: 0.85rem; }
+    .gal-prompt { display: flex; align-items: center; gap: 0.5rem; max-width: 100%; cursor: pointer; text-align: left; font-family: var(--sans);
+      font-size: 0.83rem; line-height: 1.25; color: var(--text); background: var(--bg); border: 1px solid var(--border); border-radius: 8px; padding: 0.25rem 0.6rem 0.25rem 0.25rem; }
+    .gal-prompt img { width: 38px; height: 38px; border-radius: 5px; object-fit: cover; flex: none; }
+    .gal-prompt span { display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; max-width: 15rem; }
+    .gal-prompt[aria-pressed="true"] { border-color: var(--accent); box-shadow: 0 0 0 1px var(--accent) inset; }
+    .gal-seg { display: inline-flex; border: 1px solid var(--border); border-radius: 7px; overflow: hidden; }
+    .gal-seg button { font-family: var(--sans); font-size: 0.85rem; color: var(--text); background: var(--bg); border: 0; border-right: 1px solid var(--border);
+      padding: 0.35rem 0.7rem; cursor: pointer; }
+    .gal-seg button:last-child { border-right: 0; }
+    .gal-seg button[aria-pressed="true"] { background: var(--accent); color: var(--bg); font-weight: 600; }
+    .gal select { font-family: var(--sans); font-size: 0.88rem; color: var(--text); background: var(--bg); border: 1px solid var(--border); border-radius: 7px; padding: 0.3rem 0.5rem; }
+    .gal-current { font-family: var(--serif); font-style: italic; font-size: 1.02rem; color: var(--heading); margin: 0.2rem 0 0.7rem; }
+    .gal-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(150px, 1fr)); gap: 0.6rem; }
+    .gal-tile { margin: 0; }
+    .gal-tile img { display: block; width: 100%; aspect-ratio: 1 / 1; object-fit: cover; border-radius: 6px; border: 1px solid var(--border); background: var(--bg); }
+    .gal-tile figcaption { font-family: var(--sans); font-size: 0.8rem; color: var(--muted); text-align: center; margin-top: 0.3rem; }
+    .gal-tile.is-arex img { border: 2px solid var(--accent); }
+    .gal-tile.is-arex figcaption { color: var(--accent); font-weight: 600; }
+    .gal-empty { font-family: var(--sans); font-size: 0.9rem; color: var(--muted); padding: 0.5rem 0 0.8rem; }
+    .gal-note { font-family: var(--sans); font-size: 0.8rem; color: var(--faint); margin: 0.7rem 0 0; }
+  </style>
+</head>
+<body>
+
+<header class="sticky-header">
+  <div class="sticky-header-inner">
+    <a class="home-link" href="/">Soon Hoe Lim</a>
+    <span class="sticky-title">AREX: Affine–Residual Exponential Integrator</span>
+    <div class="display-toggle" role="group" aria-label="Display">
+      <button type="button" data-display="bright" aria-pressed="false" title="Bright display" aria-label="Bright display">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><circle cx="12" cy="12" r="4.2"/><path d="M12 2.5v2.2M12 19.3v2.2M4.6 4.6l1.6 1.6M17.8 17.8l1.6 1.6M2.5 12h2.2M19.3 12h2.2M4.6 19.4l1.6-1.6M17.8 6.2l1.6-1.6"/></svg>
+      </button>
+      <button type="button" data-display="dark" aria-pressed="true" title="Dark display" aria-label="Dark display">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round" aria-hidden="true"><path d="M20 14.5A8.5 8.5 0 0 1 9.5 4a8.5 8.5 0 1 0 10.5 10.5z"/></svg>
+      </button>
+    </div>
+  </div>
+</header>
+
+<section class="hero">
+  <div class="wrap">
+    <a class="back-link" href="/projects/">&larr; Back to Projects</a>
+    <h1 class="blog-title">AREX: Affine–Residual Exponential Integrator for Few-Step Sampling in Flow Matching</h1>
+    <p class="blog-subtitle">
+      Part of every flow matching model's sampling dynamics is already known before the network is evaluated: the
+      part fixed by the mean and covariance of the data. It is affine, it can be solved in closed form, and it is
+      anisotropic, which is exactly what scalar solvers cannot capture. AREX propagates this part exactly and spends its
+      few network evaluations only on the rest. It needs no training and costs one network evaluation per step.
+    </p>
+    <p class="blog-meta">
+      Based on <a href="https://arxiv.org/abs/2610.03483"><em>AREX: Affine–Residual Exponential Integrator for Few-Step Sampling in Flow Matching</em></a>
+      by Shizheng Lin, Soon Hoe Lim, and N. Benjamin Erichson.
+    </p>
+  </div>
+</section>
+
+<section class="authors">
+  <div class="wrap authors-grid">
+    <div>
+      <p class="col-label">Author</p>
+      <p class="col-body"><a href="/">Soon Hoe Lim</a></p>
+    </div>
+    <div>
+      <p class="col-label">Affiliation</p>
+      <p class="col-body">KTH Royal Institute of Technology<br>Nordita, KTH and Stockholm University</p>
+    </div>
+    <div>
+      <p class="col-label">Resources</p>
+      <p class="col-body">
+        <a href="https://arxiv.org/abs/2610.03483">Paper</a> &middot;
+        <a href="https://github.com/glasgow233/AREX">Code</a> &middot;
+        <a href="https://colab.research.google.com/github/shoelim/shoelim.github.io/blob/main/arexblog/AREX_Figure2_minimal.ipynb">Notebook</a> &middot;
+        <a href="AREX_Figure2_minimal.ipynb" download>Notebook file</a><br>
+        Updated December 2026
+      </p>
+    </div>
+  </div>
+</section>
+
+<div class="layout">
+  <nav class="toc" aria-label="Contents">
+    <h4>Contents</h4>
+    <ol>
+      <li><a href="#why">Why few steps are hard</a></li>
+      <li><a href="#affine">The affine part of the flow</a></li>
+      <li><a href="#split">Split off what can be solved</a></li>
+      <li><a href="#why-this">Why this affine part</a></li>
+      <li><a href="#arex">AREX: one evaluation per step</a></li>
+      <li><a href="#buys">What the split buys</a></li>
+      <li><a href="#bounds">Error bounds and the profile</a></li>
+      <li><a href="#arexc">AREX-C: conditional generation</a></li>
+      <li><a href="#results">Results</a></li>
+      <li><a href="#tryit">Try it: text-to-image gallery</a></li>
+      <li><a href="#drivers">What drives the gains</a></li>
+      <li><a href="#reproduce">Reproduce Figure 2</a></li>
+      <li><a href="#notes">Practical notes</a></li>
+      <li><a href="#citation">Citation &amp; references</a></li>
+    </ol>
+  </nav>
+
+  <main class="body">
+
+    <div class="toc-inline">
+      <h3>Contents</h3>
+      <ol>
+        <li><a href="#why">Why few steps are hard</a></li>
+        <li><a href="#affine">The affine part of the flow</a></li>
+        <li><a href="#split">Split off what can be solved</a></li>
+        <li><a href="#why-this">Why this affine part</a></li>
+        <li><a href="#arex">AREX: one evaluation per step</a></li>
+        <li><a href="#buys">What the split buys</a></li>
+        <li><a href="#bounds">Error bounds and the profile</a></li>
+        <li><a href="#arexc">AREX-C: conditional generation</a></li>
+        <li><a href="#results">Results</a></li>
+        <li><a href="#tryit">Try it: text-to-image gallery</a></li>
+        <li><a href="#drivers">What drives the gains</a></li>
+        <li><a href="#reproduce">Reproduce Figure 2</a></li>
+        <li><a href="#notes">Practical notes</a></li>
+        <li><a href="#citation">Citation &amp; references</a></li>
+      </ol>
+    </div>
+
+    <div class="key-idea">
+      <p><strong>TL;DR:</strong> Part of a flow matching model's sampling dynamics is fixed by the data's mean and
+      covariance alone: the flow of the Gaussian with those two moments, which is the best affine approximation (in mean
+      square) of the ideal velocity field and can be solved exactly. <strong>AREX</strong> follows that flow exactly and
+      spends each network evaluation only on the residual, integrated with an Adams–Bashforth rule: no retraining, one
+      evaluation per step, 0.3–1.5% overhead. <strong>AREX-C</strong> extends it to guided conditional models. Among the
+      training-free samplers compared, they give the lowest FID with 2–8 steps on CIFAR-10 and ImageNet-256 and 4–10 steps
+      on MJHQ-30K (at four steps, 12.2 against 23.2 on CIFAR-10 and 8.3 against 10.8 on MJHQ-30K); the gap narrows from 16
+      steps on. <a class="cite-ref" href="#ref-1">[1]</a></p>
+    </div>
+
+    <figure>
+      <video id="summary-video" controls autoplay muted loop playsinline preload="metadata" width="1280" height="720"
+        poster="figures/arex_summary_poster.jpg"
+        aria-label="AREX in one minute: few-step Euler smears the two moons; the data's mean and covariance give an affine flow that stretches each principal direction by its own factor; the optimality theorem; the AREX step; local errors of Euler and AREX; samples at four steps; text-to-image samples at four steps.">
+        <source src="figures/arex_summary.mp4" type="video/mp4">
+      </video>
+      <script>
+        (function () {
+          var v = document.getElementById('summary-video');
+          if (v && window.matchMedia && window.matchMedia('(prefers-reduced-motion: reduce)').matches) { v.removeAttribute('autoplay'); v.pause(); }
+        })();
+      </script>
+      <figcaption><strong>AREX in one minute.</strong> With four network evaluations, solvers whose linear part is a
+      scalar smear the two moons. The data's mean and covariance define an affine flow that stretches each principal
+      direction by its own factor and can be solved exactly; AREX keeps it and spends the evaluations on the residual. The
+      two-moons scenes use the model and samplers of the <a href="#reproduce">companion notebook</a>; the text-to-image
+      scene shows SANA-0.6B samples from the paper's figures.</figcaption>
+    </figure>
+
+    <!-- 1 -->
+    <h2 id="why"><span class="num">1.</span>Why few steps are hard</h2>
+    <p>
+      A flow matching (FM) model <a class="cite-ref" href="#ref-2">[2]</a> generates a sample by integrating a learned
+      velocity field from Gaussian noise to data,
+    </p>
+    $$\dot x_t=v_\theta(t,x_t),\qquad x_0\sim\mathcal N(0,I_d),\qquad 0\le t\le 1 .$$
+    <p>
+      Every step of the solver is one network evaluation (NFE), so the number of steps is the cost of a sample. With four
+      or eight steps, the solver has to follow a curved trajectory on a very coarse grid.
+    </p>
+    <p>
+      The classical remedy is an <strong>exponential integrator</strong> <a class="cite-ref" href="#ref-3">[3]</a>: split
+      the dynamics into a part that can be solved exactly and a remainder that is approximated numerically. DDIM, the
+      DPM-Solver family <a class="cite-ref" href="#ref-4">[4]</a><a class="cite-ref" href="#ref-6">[6]</a>, UniPC
+      <a class="cite-ref" href="#ref-5">[5]</a>, A-FloPS and CAB all do this. In almost all of them the exactly solved part
+      is a <em>scalar</em> multiple of the identity, fixed by the noise schedule. It stretches every direction by the same
+      factor.
+    </p>
+    <p>
+      The data are not isotropic. Their covariance says that some directions carry far more variance than others, so on
+      the way from noise to data different directions must expand or contract by different amounts. A scalar linear part
+      cannot represent this, and the network evaluations have to resolve it instead. AREX asks: <em>how much of the sampling
+      dynamics is fixed by the data's geometry alone, and can that part be solved exactly?</em>
+    </p>
+
+    <!-- 2 -->
+    <h2 id="affine"><span class="num">2.</span>The affine part of the flow</h2>
+    <p>
+      Take the linear interpolant with independent endpoints, the setting of I-CFM and rectified flow:
+    </p>
+    $$X_t=(1-t)X_0+tX_1,\qquad X_0\sim\mathcal N(0,I_d)\ \perp\ X_1\sim p_1 .$$
+    <p>
+      Let $m_1=\mathbb E[X_1]$ and $\Sigma_1=\operatorname{Cov}(X_1)=Q\Lambda Q^\top$ with $\Lambda=\mathrm{diag}(\lambda_1,\dots,\lambda_d)$.
+      Along the $j$-th principal direction the variance of $X_t$ is
+    </p>
+    $$\sigma_j(t)^2=(1-t)^2+t^2\lambda_j ,$$
+    <p>
+      so a direction with $\lambda_j\gg1$ expands while one with $\lambda_j\ll1$ contracts. Now replace the data by the
+      Gaussian $\mathcal N(m_1,\Sigma_1)$ with the same two moments. Its flow matching velocity field is affine:
+    </p>
+    $$v_G(t,x)=m_1+K_t\,(x-tm_1),\qquad K_t=\big[t\Sigma_1-(1-t)I\big]\big[(1-t)^2I+t^2\Sigma_1\big]^{-1}.$$
+    <p>
+      For a Gaussian target this <em>is</em> the true field $v^\star(t,x)=\mathbb E[X_1-X_0\mid X_t=x]$. For any other target it
+      is the part of the dynamics explained by the mean and covariance. Although $K_t$ changes with time, it is a function of
+      the one matrix $\Sigma_1$ at every $t$, so all the $K_t$ share the eigenbasis $Q$ and commute. The flow decouples into
+      one scalar equation per principal direction, $\dot z_j=k_j(t)z_j$ with $k_j=\tfrac{d}{dt}\log\sigma_j$, and is solved
+      in closed form:
+    </p>
+    <div class="stmt">
+      <p class="stmt-title">Proposition 3 <span>(closed-form propagator)</span></p>
+      <p>For $0\le s\le t&lt;1$, the solution of $\dot{x}=v_G(t,x)$ started from $x(s)$ is</p>
+      $$x(t)=tm_1+F(t,s)\big(x(s)-sm_1\big),\qquad F(t,s)=Q\,\mathrm{diag}\!\left(\frac{\sigma_j(t)}{\sigma_j(s)}\right)Q^\top ,$$
+      <p>and $F(t,s)F(s,r)=F(t,r)$. The factor $\sigma_j(t)/\sigma_j(s)$ is the exact change of scale along direction $j$.</p>
+    </div>
+    <figure>
+      <img src="figures/affine_flow.png" alt="Left: curved trajectories of the affine flow from isotropic noise to an elongated Gaussian, with four-step Euler polylines that fall short. Right: the scale factors sigma_j(t) for several eigenvalues." loading="lazy" width="1680" height="640">
+      <figcaption><strong>The affine part is curved, but solvable.</strong> Left: exact trajectories of the affine flow
+      $v_G$ for the two-moons covariance ($\lambda=13.1$ and $2.9$), from noise (grey) to the moment-matched Gaussian
+      (cyan). Each principal direction is stretched by its own factor, so the paths bend. Four Euler steps on the same
+      field (orange) fall well short: the first step freezes the initial contraction toward the mean over a quarter of the
+      path. AREX's propagator follows the cyan curves exactly on any grid. Right: the scale factor $\sigma_j(t)$ for
+      several eigenvalues. Every direction first contracts; those with $\lambda_j&gt;1$ then expand.</figcaption>
+    </figure>
+
+    <!-- 3 -->
+    <h2 id="split"><span class="num">3.</span>Split off what can be solved</h2>
+    <p>
+      Write the learned field as the affine part plus a residual,
+    </p>
+    $$v_\theta=v_G+r,\qquad r(t,x)=v_\theta(t,x)-v_G(t,x).$$
+    <p>
+      Because the flow of $v_G$ is known exactly, variation of constants separates the two contributions over any step from
+      $s$ to $t$:
+    </p>
+    $$x(t)=\underbrace{tm_1+F(t,s)\big(x(s)-sm_1\big)}_{\text{exact affine transport}}
+      \;+\;\underbrace{\int_s^t F(t,\tau)\,r\big(\tau,x(\tau)\big)\,d\tau}_{\text{residual correction}} .$$
+    <p>
+      The first term costs nothing: no network evaluation, and no discretization error on any grid. Only the integral of
+      the residual has to be approximated. This is the difference from a scalar exponential integrator: both solve part of
+      the dynamics analytically, but AREX removes the <em>direction-dependent</em> affine dynamics fixed by the target's
+      covariance, so the numerical budget is spent on what remains. Gaussian teleportation
+      <a class="cite-ref" href="#ref-7">[7]</a> uses the same moment-matched Gaussian, but only to skip an initial stretch
+      of the trajectory before handing over to a standard solver; AREX keeps the affine part over the whole path.
+    </p>
+    <div class="key-idea">
+      <p><strong>Key insight:</strong> a flow does not have to be straight to be easy to integrate. It has to be easy to
+      integrate <em>after</em> the part that can be solved exactly has been taken out.</p>
+    </div>
+
+    <!-- 4 -->
+    <h2 id="why-this"><span class="num">4.</span>Why this affine part</h2>
+    <p>
+      Of all affine fields one could subtract, the moment-matched one is not an arbitrary choice. Let $p_t$ be the law of
+      $X_t$. Then $v_G$ is the best affine approximation of the true field, at every time:
+    </p>
+    <div class="stmt">
+      <p class="stmt-title">Proposition 1 <span>(optimality of the affine backbone)</span></p>
+      <p>For $0\le t&lt;1$, $v_G(t,\cdot)$ is the orthogonal projection of $v^\star(t,\cdot)$ onto the affine vector fields in
+      $L^2(p_t)$. For every affine field $\tilde v$,</p>
+      $$\|v^\star-\tilde v\|^2_{L^2(p_t)}=\|v^\star-v_G\|^2_{L^2(p_t)}+\|v_G-\tilde v\|^2_{L^2(p_t)} .$$
+    </div>
+    <p>
+      The proof is a least-squares computation: $\operatorname{Cov}(X_1-X_0,X_t)=t\Sigma_1-(1-t)I$ and
+      $\operatorname{Cov}(X_t)=(1-t)^2I+t^2\Sigma_1$, so $v_G$ is the linear regression of the velocity on the state, and the
+      residual is orthogonal to every affine function. What is left over has a clean meaning:
+    </p>
+    <div class="stmt">
+      <p class="stmt-title">Proposition 2 <span>(the residual is a non-Gaussian score correction)</span></p>
+      <p>For $0&lt;t&lt;1$, let $g_t=\mathcal N\big(tm_1,(1-t)^2I+t^2\Sigma_1\big)$ be the moment-matched Gaussian of $p_t$. Then</p>
+      $$r^\star(t,x)=v^\star-v_G=\frac{1-t}{t}\Big(\nabla\log p_t(x)-\nabla\log g_t(x)\Big),\qquad
+        \|r^\star(t,\cdot)\|^2_{L^2(p_t)}=\Big(\frac{1-t}{t}\Big)^2 I(p_t\,|\,g_t),$$
+      <p>where $I$ is the Fisher divergence. For any fixed $t\in(0,1)$, $r^\star(t,\cdot)=0$ if and only if the data are Gaussian.</p>
+    </div>
+    <p>
+      So the residual the sampler sees, $r_\theta=r^\star+(v_\theta-v^\star)$, consists of the genuinely non-Gaussian part of
+      the data and the network's own approximation error. Nothing in it is explained by the first two moments.
+    </p>
+
+    <!-- 5 -->
+    <h2 id="arex"><span class="num">5.</span>AREX: one evaluation per step</h2>
+    <p>
+      On a grid $0=t_0&lt;t_1&lt;\dots&lt;t_N$, AREX makes one network evaluation per step, at a node
+      $\tau_n^\star=t_n+\rho\,(t_{n+1}-t_n)$ inside the step, and reuses earlier residuals through an Adams–Bashforth (AB)
+      polynomial:
+    </p>
+    <div class="algo">
+      <p class="algo-title">AREX-AB$p$ (Algorithm 1)</p>
+      <ol>
+        <li><strong>Once:</strong> eigendecompose $\Sigma_1=Q\Lambda Q^\top$ and precompute the propagators and the residual quadrature weights for the grid.</li>
+        <li><strong>Move to the node</strong> with the exact affine flow: $\tilde x_n=\tau_n^\star m_1+F(\tau_n^\star,t_n)(x_n-t_nm_1)$.</li>
+        <li><strong>Evaluate once:</strong> $r_n=v_\theta(\tau_n^\star,\tilde x_n)-v_G(\tau_n^\star,\tilde x_n)$.</li>
+        <li><strong>Extrapolate:</strong> form the AB polynomial $P_n(\tau)$ through $r_n$ and the $p-1$ previous residuals (none for the one-node rule).</li>
+        <li><strong>Step:</strong> $x_{n+1}=t_{n+1}m_1+F(t_{n+1},t_n)(x_n-t_nm_1)+\int_{t_n}^{t_{n+1}}F(t_{n+1},\tau)P_n(\tau)\,d\tau$.</li>
+      </ol>
+    </div>
+    <p>
+      In the eigenbasis everything is diagonal, so the integral in the last line is a set of per-direction weights times
+      the stored residuals (and their divided differences). The weights depend only on the eigenvalues and the grid, and are
+      tabulated once. Per step, AREX adds two changes of basis and some elementwise arithmetic to the network call: 0.3% to
+      1.5% of the call's cost on the paper's backbones <a class="cite-ref" href="#ref-1">[1]</a>.
+    </p>
+    <p>
+      <strong>The residual profile.</strong> On a coarse grid the residual's magnitude can change a lot between two
+      evaluations, and a low-order polynomial would have to capture that systematic change too. AREX measures it once per
+      checkpoint, as the root-mean-square residual per direction along a few thousand model trajectories,
+      $\phi_j(t)=\big(\mathbb E\,r_j(t,x(t))^2\big)^{1/2}$, and folds the relative profile $\phi_j(\tau)/\phi_j(\tau_n^\star)$
+      into the quadrature weights. No extra network evaluation is needed at sampling time.
+    </p>
+    <p>
+      <strong>The node $\rho$.</strong> Evaluating inside the step ($\rho&gt;0$) places the residual sample better in time,
+      but at an affine-only predictor $\tilde x_n$ rather than the true intermediate state. Proposition 4 of the paper bounds
+      the error of a single one-node step of size $h$ by
+      $\Phi h^2\big[\tfrac{\rho^2+(1-\rho)^2}{2}L_g+\rho\,\Phi L_xR_{\max}\big]$: the first term prefers $\rho=1/2$, the second
+      $\rho=0$. In practice $\rho$ is chosen per NFE on held-out samples.
+    </p>
+
+    <!-- 6 -->
+    <h2 id="buys"><span class="num">6.</span>What the split buys</h2>
+    <p>
+      Compare one step of size $h$ of three schemes from the same state, writing $y=x-tm_1$ so that
+      $\dot y=K_ty+R_\theta(t,y)$, and $D_fR_\theta=\partial_tR_\theta+D_yR_\theta\,(K_ty+R_\theta)$ for the derivative of the
+      residual along the flow. The leading local errors are
+    </p>
+    $$\begin{aligned}
+      d_{\rm Euler}&=\tfrac{h^2}{2}\big[(K_t'+K_t^2)\,y+K_tR_\theta+D_fR_\theta\big],\\
+      d_{\rm frozen\ exp.\ Euler}&=\tfrac{h^2}{2}\big[K_t'\,y+D_fR_\theta\big],\\
+      d_{\rm AREX}&=\tfrac{h^2}{2}\,D_fR_\theta .
+    \end{aligned}$$
+    <p>
+      Euler pays for the affine backbone and the residual; freezing the affine operator over a step removes $K_t^2y$ and
+      $K_tR_\theta$ but still pays for its time variation $K_t'$; AREX removes every pure-backbone term. What is left is how
+      fast the <em>residual</em> changes along the trajectory.
+    </p>
+    <p>
+      How much does the backbone cost Euler? Per principal direction this has a closed form. Along direction $j$,
+      $k_j'+k_j^2=\lambda_j/\sigma_j(t)^4$, and over $N=1/h$ uniform steps Euler's total growth factor $A_{E,j}$ satisfies
+    </p>
+    <div class="stmt">
+      <p class="stmt-title">Proposition 7 <span>(Euler's error on the affine part, per eigenvalue)</span></p>
+      $$\log\frac{A_{E,j}(h)}{\sqrt{\lambda_j}}=-\frac h2\int_0^1\frac{\lambda_j}{\sigma_j(t)^4}\,dt+O(h^2)
+        =-\frac h2\left[1+\frac{\pi}{4}\,\frac{1+\lambda_j}{\sqrt{\lambda_j}}\right]+O(h^2),$$
+      <p>while AREX reproduces the exact factor $\sqrt{\lambda_j}$ on any grid. The error is smallest at $\lambda_j=1$ and
+      grows like $\tfrac{\pi}{8}h\sqrt{\lambda_j}$ for $\lambda_j\gg1$.</p>
+    </div>
+    <p>
+      The flow need not be straight for this to work. For a Gaussian target, the integrated conditional variance of the
+      line velocity, a common measure of how curved the flow is, equals $\tfrac{\pi}{2}\operatorname{tr}\Sigma_1^{1/2}$
+      (Proposition 8), which is far from zero; yet the residual of the true field is zero, and with that field AREX is exact on any grid, even a single step. The
+      covariance spectrum also bounds how strongly the affine flow can amplify: $\sup_{s\le t}\|F(t,s)\|=\sqrt{1+\lambda_{\max}}$
+      (Lemma 1), which is 8.8 for SANA-0.6B, 14.9 for CIFAR-10 and 16.3 for SiT-XL/2.
+    </p>
+
+    <!-- 7 -->
+    <h2 id="bounds"><span class="num">7.</span>Error bounds and the profile</h2>
+    <p>
+      Relative to the exact solution of the learned ODE, AREX's error is controlled by how smooth the residual is in time.
+      With $G(t)=R_\theta(t,y(t))$ along the exact trajectory and $M_p=\sup_t\|G^{(p)}(t)\|_{L^2}$:
+    </p>
+    <div class="stmt">
+      <p class="stmt-title">Theorem 1 <span>(distributional error of unprofiled AREX-AB$p$, informal)</span></p>
+      <p>Under Lipschitz and stability assumptions, with node $u_n=t_n+\rho h$,</p>
+      $$W_2\big(\hat q^{\,p,\rho}_T,\,q^\theta_T\big)\ \lesssim\ A_{\rm start}+c_{p,\rho}\,T\,M_p\,h^p+\rho\,h\,M_0,
+        \qquad c_{p,\rho}=\frac1{p!}\int_0^1\prod_{j=0}^{p-1}|\xi-\rho+j|\,d\xi .$$
+      <p>At $\rho=0$ with an order-$p$ start, AREX-AB$p$ has global order $p$; for fixed $\rho&gt;0$ the guarantee is first order.</p>
+    </div>
+    <p>
+      The sampler of the experiments also uses the residual profile and an interior node. For it the paper proves the
+      analogous bound (Proposition 5), with the residual's reconstruction error replaced by its <em>profiled</em> version, and shows that
+      this error tends to zero with the step size (Corollary 2). It does not keep order $p$: multiplying the raw AB
+      polynomial by $\phi_j(\tau)/\phi_j(\tau_n^\star)$ adds a term of order $h$.
+    </p>
+    <div class="warning">
+      <p><strong>Read the theory as a guide, not a guarantee of rates.</strong> The practical sampler (profile and
+      $\rho&gt;0$) is first-order asymptotically, and the bounds carry factors up to
+      $\exp(\kappa^2\bar\beta L_RT)$, with $\kappa=\sqrt{1+\lambda_{\max}}$ as large as 16 on the image backbones. What the theory explains is the
+      <em>structure</em> of the error: once the affine part is propagated exactly, only the residual's temporal regularity
+      matters. The low-NFE gains are measured, not predicted.</p>
+    </div>
+
+    <!-- 8 -->
+    <h2 id="arexc"><span class="num">8.</span>AREX-C: conditional generation</h2>
+    <p>
+      Class- and text-conditional models change both the centre and the spread of the target, and usually sample a guided
+      field $v_w=v_\varnothing+w\,(v_c-v_\varnothing)$. Pooling all conditions into one covariance would mix two different
+      things:
+    </p>
+    $$\Sigma^w_1=\underbrace{\mathbb E_C\big[S_w(C)\big]}_{\text{within-condition}}+\underbrace{\operatorname{Cov}_C\big(\mu_w(C)\big)}_{\text{between-condition}} .$$
+    <p>
+      For a sample of one condition only the first term describes its spread. AREX-C therefore uses the average
+      within-condition covariance $\bar S_w$ for the affine part. It is shared across conditions, so its eigendecomposition,
+      propagators and weights are computed once. Only the centre depends on the condition, and AREX-C reads it off the first
+      network evaluation:
+    </p>
+    $$\hat x_1=x_0+(1-t_0)\,v_w(t_0,x_0,c),\qquad \hat\mu_w(c;x_0)=m_1+\alpha\,(\hat x_1-m_1).$$
+    <p>
+      The motivation is exact at $t=0$: for the ideal guided field, $x+v^\star_w(0,x,c)=m_1+w\big(\mu_{\rm tr}(c)-m_1\big)$,
+      the pooled mean displaced toward the condition's mean. One scalar $\alpha$, fitted once by least squares against
+      class or prompt means, corrects for the fact that the guided flow's terminal mean depends on the whole trajectory.
+      The same evaluation also gives the first residual, so AREX-C costs no extra NFE.
+    </p>
+    <p>
+      One consequence is worth spelling out. When the first evaluation is at $t_0=0$, the affine field there is
+      $v^C_G(0,x_0)=\hat\mu_w-x_0$, so the first residual is just the part of the endpoint prediction that the calibrated
+      centre does not absorb: $r_0=(1-\alpha)(\hat x_1-m_1)$. This matches the residual profiles measured in the paper: on
+      SiT-XL/2, with $\alpha=0.955$, the profile starts near zero ($\|\phi\|=0.8$ at the first node, against a peak of 45);
+      on SANA, with $\alpha=0.26$, it starts with a spike of 126 <a class="cite-ref" href="#ref-1">[1]</a>.
+    </p>
+    <p>
+      For $w=1$ and a fixed shared linear part, this construction is again an exact $L^2$ projection: the best affine field
+      of the form $\mu_{\rm tr}(c)+A_t(x-t\mu_{\rm tr}(c))$ has $A_t=[t\bar S_{\rm tr}-(1-t)I][(1-t)^2I+t^2\bar S_{\rm tr}]^{-1}$.
+      For $w\neq1$ the guided field is not a conditional expectation, and $(\hat\mu_w,\bar S_w)$ is a calibrated
+      decomposition whose value is judged empirically.
+    </p>
+    <div class="algo">
+      <p class="algo-title">AREX-C (Algorithm 2)</p>
+      <ol>
+        <li><strong>Offline:</strong> estimate $\bar S_w$ (from self-samples of the guided model, or from labelled training latents), the pooled mean $m_1$, $\alpha$, and one residual profile shared by all conditions.</li>
+        <li><strong>First evaluation</strong> at $t_0$: $v_0=v_w(t_0,x_0,c)$; set $\hat\mu_w=m_1+\alpha(x_0+(1-t_0)v_0-m_1)$ and hold it fixed.</li>
+        <li><strong>First residual:</strong> $r_0=v_0-v_G^C(t_0,x_0)$, with the affine field built from $(\hat\mu_w,\bar S_w)$.</li>
+        <li><strong>Continue</strong> with AREX-AB$p$ from $t_1$ on.</li>
+      </ol>
+    </div>
+
+    <!-- 9 -->
+    <h2 id="results"><span class="num">9.</span>Results</h2>
+
+    <h3 id="moons">Two moons</h3>
+    <p>
+      Every sampler integrates the same network from the same 1,000 noise draws with four evaluations. The number above each
+      panel is the $W_2$ distance to the model's own Euler-1000 solution, so it measures integration error alone.
+    </p>
+    <figure>
+      <img src="figures/figure2.png" alt="Eight scatter plots of two moons at NFE 4: the Euler-1000 reference, Euler, SharpEuler, DPM-Solver++, UniPC, CAB, DPM-Solver-v3 and AREX." loading="lazy" width="1680" height="760">
+      <figcaption><strong>Figure 2, reproduced.</strong> Euler, DPM-Solver++ and CAB pull the two moons into each other;
+      SharpEuler <a class="cite-ref" href="#ref-9">[9]</a> (its official code), which only moves the grid,
+      spreads samples across both; UniPC and DPM-Solver-v3 recover the shape with visible scatter; AREX's moons are the
+      thinnest. Options (AREX's $\rho$, CAB's order, SharpEuler's exponent) are selected on a separate noise seed.
+      <em>Produced by the <a href="#reproduce">companion notebook</a> on a CPU.</em></figcaption>
+    </figure>
+    <div class="table-wrap">
+      <table>
+        <thead><tr><th>$W_2$ to the model's Euler-1000</th><th class="num">NFE 2</th><th class="num">NFE 4</th><th class="num">NFE 8</th><th class="num">NFE 16</th></tr></thead>
+        <tbody>
+          <tr><td>Euler</td><td class="num">2.652</td><td class="num">1.589</td><td class="num">0.940</td><td class="num">0.485</td></tr>
+          <tr><td>SharpEuler</td><td class="num">1.917</td><td class="num">1.058</td><td class="num">0.576</td><td class="num">0.297</td></tr>
+          <tr><td>DPM-Solver++</td><td class="num">2.652</td><td class="num">1.438</td><td class="num">0.588</td><td class="num">0.223</td></tr>
+          <tr><td>UniPC</td><td class="num">2.647</td><td class="num">0.650</td><td class="num">0.817</td><td class="num">0.311</td></tr>
+          <tr><td>CAB</td><td class="num">2.650</td><td class="num">1.573</td><td class="num">0.826</td><td class="num">0.292</td></tr>
+          <tr><td>DPM-Solver-v3</td><td class="num">1.719</td><td class="num">0.296</td><td class="num">0.129</td><td class="num">0.085</td></tr>
+          <tr><td>AREX</td><td class="num"><strong>0.471</strong></td><td class="num"><strong>0.189</strong></td><td class="num"><strong>0.080</strong></td><td class="num"><strong>0.029</strong></td></tr>
+        </tbody>
+      </table>
+    </div>
+
+    <h3 id="cifar">CIFAR-10 (unconditional, pixel space)</h3>
+    <p>I-CFM U-Net <a class="cite-ref" href="#ref-10">[10]</a>, FID on 50,000 samples; lower is better.</p>
+    <div class="table-wrap">
+      <table>
+        <thead><tr><th>Sampler</th><th class="num">NFE 2</th><th class="num">NFE 4</th><th class="num">NFE 8</th><th class="num">NFE 16</th><th class="num">NFE 32</th></tr></thead>
+        <tbody>
+          <tr><td>Euler</td><td class="num">166.24</td><td class="num">51.88</td><td class="num">17.46</td><td class="num">9.15</td><td class="num">6.28</td></tr>
+          <tr><td>DPM-Solver++</td><td class="num">166.24</td><td class="num">43.18</td><td class="num">11.48</td><td class="num">6.74</td><td class="num">4.99</td></tr>
+          <tr><td>UniPC</td><td class="num">166.24</td><td class="num">36.53</td><td class="num">10.49</td><td class="num">7.14</td><td class="num">5.29</td></tr>
+          <tr><td>A-FloPS</td><td class="num">145.63</td><td class="num">29.27</td><td class="num">10.29</td><td class="num">7.14</td><td class="num">6.02</td></tr>
+          <tr><td>CAB</td><td class="num">145.05</td><td class="num">23.77</td><td class="num">8.91</td><td class="num">5.85</td><td class="num">4.23</td></tr>
+          <tr><td>DPM-Solver-v3</td><td class="num">112.04</td><td class="num">24.69</td><td class="num">6.95</td><td class="num">3.92</td><td class="num"><strong>3.55</strong></td></tr>
+          <tr><td>STORK-4</td><td class="num">141.40</td><td class="num">23.21</td><td class="num">5.73</td><td class="num">3.72</td><td class="num">3.59</td></tr>
+          <tr><td>AREX (one node)</td><td class="num">54.63</td><td class="num">26.13</td><td class="num">11.45</td><td class="num">5.34</td><td class="num">3.66</td></tr>
+          <tr><td>AREX-AB2</td><td class="num"><strong>39.24</strong></td><td class="num"><strong>12.20</strong></td><td class="num"><strong>5.39</strong></td><td class="num"><strong>3.50</strong></td><td class="num">3.64</td></tr>
+          <tr><td>AREX-AB3</td><td class="num"><strong>39.24</strong></td><td class="num">12.35</td><td class="num">5.58</td><td class="num">3.60</td><td class="num">3.69</td></tr>
+        </tbody>
+      </table>
+    </div>
+    <p>
+      At two steps AREX-AB2's FID is 2.9 times lower than the best baseline's, and at four steps 1.9 times lower. The gap
+      closes as the grid is refined, and at 32 steps DPM-Solver-v3 and STORK-4 are slightly ahead.
+    </p>
+
+    <h3 id="imagenet">ImageNet-256 (class-conditional, latent space)</h3>
+    <p>
+      SiT-XL/2 <a class="cite-ref" href="#ref-11">[11]</a> with classifier-free guidance $w=1.5$, FID on 50,000 samples.
+      AREX-C's moments come either from self-samples of the guided model (the default, since AREX-C is defined through the
+      guided terminal law) or from the ImageNet training latents.
+    </p>
+    <div class="table-wrap">
+      <table>
+        <thead><tr><th>Sampler</th><th class="num">NFE 2</th><th class="num">NFE 4</th><th class="num">NFE 8</th><th class="num">NFE 16</th><th class="num">NFE 32</th></tr></thead>
+        <tbody>
+          <tr><td>Euler</td><td class="num">154.29</td><td class="num">53.98</td><td class="num">11.02</td><td class="num">4.17</td><td class="num">2.65</td></tr>
+          <tr><td>DPM-Solver++</td><td class="num">154.28</td><td class="num">31.37</td><td class="num">4.20</td><td class="num">2.56</td><td class="num">2.12</td></tr>
+          <tr><td>UniPC</td><td class="num">154.28</td><td class="num">22.08</td><td class="num">3.57</td><td class="num">2.22</td><td class="num">2.05</td></tr>
+          <tr><td>A-FloPS</td><td class="num">129.73</td><td class="num">20.74</td><td class="num">3.34</td><td class="num">2.39</td><td class="num">2.39</td></tr>
+          <tr><td>CAB</td><td class="num">132.94</td><td class="num">12.37</td><td class="num">4.04</td><td class="num">2.26</td><td class="num"><strong>2.02</strong></td></tr>
+          <tr><td>STORK-4</td><td class="num">132.95</td><td class="num">12.59</td><td class="num">3.98</td><td class="num">2.48</td><td class="num">2.19</td></tr>
+          <tr><td>DPM-Solver-v3</td><td class="num">92.20</td><td class="num">9.77</td><td class="num">3.07</td><td class="num"><strong>2.13</strong></td><td class="num">2.12</td></tr>
+          <tr><td>AREX-C (one node), self-sampled</td><td class="num">134.79</td><td class="num">34.14</td><td class="num">9.70</td><td class="num">4.14</td><td class="num">2.72</td></tr>
+          <tr><td>AREX-C-AB2, self-sampled</td><td class="num">84.15</td><td class="num">9.58</td><td class="num">3.23</td><td class="num">2.38</td><td class="num">2.17</td></tr>
+          <tr><td>AREX-C-AB3, self-sampled</td><td class="num"><strong>84.15</strong></td><td class="num"><strong>8.18</strong></td><td class="num">3.02</td><td class="num">2.29</td><td class="num">2.15</td></tr>
+          <tr><td>AREX-C-AB3, training-set moments</td><td class="num">84.38</td><td class="num">9.52</td><td class="num"><strong>2.97</strong></td><td class="num">2.22</td><td class="num">2.11</td></tr>
+        </tbody>
+      </table>
+    </div>
+    <p>
+      AREX-C-AB3 is ahead of every baseline at 2, 4 and 8 steps with either set of moments; self-sampled moments help most
+      at four steps (8.18 against 9.52). At 16 steps the leading four methods are within 0.16 FID of each other, and at
+      32 every method except Euler and the one-node rule is within 0.37. The
+      one-node rule is not competitive here: on this backbone the multistep treatment of the residual is needed.
+    </p>
+
+    <h3 id="mjhq">Text-to-image: MJHQ-30K</h3>
+    <p>
+      SANA-0.6B at 512 px <a class="cite-ref" href="#ref-12">[12]</a> with guidance $w=4.5$. Every method's options are
+      selected on the first 1,000 MJHQ-30K prompts and FID is computed on the other 29,000. AREX-C's statistics come from
+      self-samples on synthetic template prompts that share no prompt with MJHQ-30K.
+    </p>
+    <div class="table-wrap">
+      <table>
+        <thead><tr><th>Sampler</th><th class="num">NFE 4</th><th class="num">5</th><th class="num">6</th><th class="num">7</th><th class="num">8</th><th class="num">9</th><th class="num">10</th></tr></thead>
+        <tbody>
+          <tr><td>DPM-Solver++(2M)</td><td class="num">23.77</td><td class="num">15.27</td><td class="num">11.85</td><td class="num">10.09</td><td class="num">9.07</td><td class="num">8.44</td><td class="num">8.18</td></tr>
+          <tr><td>UniPC</td><td class="num">25.54</td><td class="num">15.72</td><td class="num">12.29</td><td class="num">10.53</td><td class="num">9.57</td><td class="num">8.88</td><td class="num">8.57</td></tr>
+          <tr><td>A-FloPS</td><td class="num">63.47</td><td class="num">34.52</td><td class="num">22.15</td><td class="num">15.99</td><td class="num">12.92</td><td class="num">11.20</td><td class="num">10.12</td></tr>
+          <tr><td>CAB</td><td class="num">59.81</td><td class="num">48.54</td><td class="num">41.34</td><td class="num">31.84</td><td class="num">23.69</td><td class="num">17.82</td><td class="num">13.31</td></tr>
+          <tr><td>STORK-4</td><td class="num">73.43</td><td class="num">37.12</td><td class="num">16.22</td><td class="num">9.74</td><td class="num">7.83</td><td class="num">7.22</td><td class="num">6.85</td></tr>
+          <tr><td>DPM-Solver-v3</td><td class="num">10.82</td><td class="num">9.02</td><td class="num">8.15</td><td class="num">7.77</td><td class="num">7.29</td><td class="num">7.15</td><td class="num">7.04</td></tr>
+          <tr><td>AREX-C (one node)</td><td class="num">11.24</td><td class="num">8.80</td><td class="num">7.91</td><td class="num">7.42</td><td class="num">7.11</td><td class="num">6.99</td><td class="num">6.90</td></tr>
+          <tr><td>AREX-C-AB2</td><td class="num"><strong>8.29</strong></td><td class="num"><strong>7.02</strong></td><td class="num"><strong>6.69</strong></td><td class="num"><strong>6.55</strong></td><td class="num"><strong>6.49</strong></td><td class="num"><strong>6.54</strong></td><td class="num"><strong>6.51</strong></td></tr>
+          <tr><td>AREX-C-AB3</td><td class="num">10.08</td><td class="num">7.67</td><td class="num">7.02</td><td class="num">6.84</td><td class="num">6.68</td><td class="num">6.68</td><td class="num">6.61</td></tr>
+        </tbody>
+      </table>
+    </div>
+    <p>
+      AREX-C-AB2 has the lowest FID at every NFE from 4 to 10, 2.53 below DPM-Solver-v3 at four steps. Here AB2 beats AB3
+      throughout: the guided residual is large and changes quickly along the path, and a shorter history is less
+      sensitive to it, as the paper argues. On SiT-XL/2, where the residual is smoother, AB3 is better.
+    </p>
+
+    <!-- 10 -->
+    <h2 id="tryit"><span class="num">10.</span>Try it: text-to-image gallery</h2>
+    <p>
+      Pick a prompt (or search for one), a step budget and a view. Every image in a panel starts from the same noise, so the
+      differences come from the sampler alone. The images are pre-computed: running SANA in the browser is not practical.
+    </p>
+    <div class="gal" id="gal" aria-label="Pre-computed text-to-image gallery">
+      <div class="gal-row">
+        <span class="gal-label">Prompt</span>
+        <input type="search" id="gal-search" placeholder="Search the prompts, e.g. mushroom, car, rain, food" aria-label="Search the prompts">
+      </div>
+      <div class="gal-prompts" id="gal-prompts" role="group" aria-label="Prompts"></div>
+      <div class="gal-row">
+        <span class="gal-label">Steps</span>
+        <div class="gal-seg" id="gal-nfe" role="group" aria-label="Number of function evaluations"></div>
+        <span class="gal-label" style="min-width:auto">View</span>
+        <div class="gal-seg" id="gal-view" role="group" aria-label="View">
+          <button type="button" data-view="samplers" aria-pressed="true">All samplers</button>
+          <button type="button" data-view="nfe" aria-pressed="false">One sampler, all steps</button>
+        </div>
+        <select id="gal-sampler" aria-label="Sampler" hidden></select>
+      </div>
+      <p class="gal-current" id="gal-current"></p>
+      <div class="gal-grid" id="gal-grid"></div>
+      <p class="gal-note" id="gal-note"></p>
+    </div>
+    <script type="application/json" id="gal-data">{"source": "SANA-0.6B 512px, MJHQ-30K prompts, CFG w = 4.5, the configurations of Table 3 of the paper; 256-px tiles cropped from the paper's figures", "nfes": [4, 6, 8], "samplers": ["DPM-Solver++", "UniPC", "A-FloPS", "CAB", "STORK-4", "DPM-Solver-v3", "AREX-C"], "prompts": [{"id": "guilin", "prompt": "The landscape of Guilin in China …", "figure": "Figure 3", "images": {"DPM-Solver++": {"4": "guilin/dpm-solverpp_nfe4.jpg", "6": "guilin/dpm-solverpp_nfe6.jpg", "8": "guilin/dpm-solverpp_nfe8.jpg"}, "UniPC": {"4": "guilin/unipc_nfe4.jpg", "6": "guilin/unipc_nfe6.jpg", "8": "guilin/unipc_nfe8.jpg"}, "CAB": {"4": "guilin/cab_nfe4.jpg", "6": "guilin/cab_nfe6.jpg", "8": "guilin/cab_nfe8.jpg"}, "DPM-Solver-v3": {"4": "guilin/dpm-solver-v3_nfe4.jpg", "6": "guilin/dpm-solver-v3_nfe6.jpg", "8": "guilin/dpm-solver-v3_nfe8.jpg"}, "AREX-C": {"4": "guilin/arex-c_nfe4.jpg", "6": "guilin/arex-c_nfe6.jpg", "8": "guilin/arex-c_nfe8.jpg"}}, "tags": "landscape mountains river china"}, {"id": "steampunk", "prompt": "Steampunk aesthetic, computer that uses a steam engine …", "figure": "Figure 3", "images": {"DPM-Solver++": {"4": "steampunk/dpm-solverpp_nfe4.jpg", "6": "steampunk/dpm-solverpp_nfe6.jpg", "8": "steampunk/dpm-solverpp_nfe8.jpg"}, "UniPC": {"4": "steampunk/unipc_nfe4.jpg", "6": "steampunk/unipc_nfe6.jpg", "8": "steampunk/unipc_nfe8.jpg"}, "CAB": {"4": "steampunk/cab_nfe4.jpg", "6": "steampunk/cab_nfe6.jpg", "8": "steampunk/cab_nfe8.jpg"}, "DPM-Solver-v3": {"4": "steampunk/dpm-solver-v3_nfe4.jpg", "6": "steampunk/dpm-solver-v3_nfe6.jpg", "8": "steampunk/dpm-solver-v3_nfe8.jpg"}, "AREX-C": {"4": "steampunk/arex-c_nfe4.jpg", "6": "steampunk/arex-c_nfe6.jpg", "8": "steampunk/arex-c_nfe8.jpg"}}, "tags": "computer machine steam"}, {"id": "rain", "prompt": "raining night, backlight, in a Chinese street, people walking with umbrellas", "figure": "Figure 10", "images": {"DPM-Solver++": {"4": "rain/dpm-solverpp_nfe4.jpg", "6": "rain/dpm-solverpp_nfe6.jpg", "8": "rain/dpm-solverpp_nfe8.jpg"}, "UniPC": {"4": "rain/unipc_nfe4.jpg", "6": "rain/unipc_nfe6.jpg", "8": "rain/unipc_nfe8.jpg"}, "A-FloPS": {"4": "rain/a-flops_nfe4.jpg", "6": "rain/a-flops_nfe6.jpg", "8": "rain/a-flops_nfe8.jpg"}, "CAB": {"4": "rain/cab_nfe4.jpg", "6": "rain/cab_nfe6.jpg", "8": "rain/cab_nfe8.jpg"}, "STORK-4": {"4": "rain/stork-4_nfe4.jpg", "6": "rain/stork-4_nfe6.jpg", "8": "rain/stork-4_nfe8.jpg"}, "DPM-Solver-v3": {"4": "rain/dpm-solver-v3_nfe4.jpg", "6": "rain/dpm-solver-v3_nfe6.jpg", "8": "rain/dpm-solver-v3_nfe8.jpg"}, "AREX-C": {"4": "rain/arex-c_nfe4.jpg", "6": "rain/arex-c_nfe6.jpg", "8": "rain/arex-c_nfe8.jpg"}}, "tags": "rain umbrellas street night city"}, {"id": "mushroom", "prompt": "botanical drawing, Psilocybe cubensis, realistic", "figure": "Figure 10", "images": {"DPM-Solver++": {"4": "mushroom/dpm-solverpp_nfe4.jpg", "6": "mushroom/dpm-solverpp_nfe6.jpg", "8": "mushroom/dpm-solverpp_nfe8.jpg"}, "UniPC": {"4": "mushroom/unipc_nfe4.jpg", "6": "mushroom/unipc_nfe6.jpg", "8": "mushroom/unipc_nfe8.jpg"}, "A-FloPS": {"4": "mushroom/a-flops_nfe4.jpg", "6": "mushroom/a-flops_nfe6.jpg", "8": "mushroom/a-flops_nfe8.jpg"}, "CAB": {"4": "mushroom/cab_nfe4.jpg", "6": "mushroom/cab_nfe6.jpg", "8": "mushroom/cab_nfe8.jpg"}, "STORK-4": {"4": "mushroom/stork-4_nfe4.jpg", "6": "mushroom/stork-4_nfe6.jpg", "8": "mushroom/stork-4_nfe8.jpg"}, "DPM-Solver-v3": {"4": "mushroom/dpm-solver-v3_nfe4.jpg", "6": "mushroom/dpm-solver-v3_nfe6.jpg", "8": "mushroom/dpm-solver-v3_nfe8.jpg"}, "AREX-C": {"4": "mushroom/arex-c_nfe4.jpg", "6": "mushroom/arex-c_nfe6.jpg", "8": "mushroom/arex-c_nfe8.jpg"}}, "tags": "mushrooms fungi botanical drawing"}, {"id": "rav4", "prompt": "ultra realistic photo of a dark-blue Toyota RAV4 Hybrid passing by, daylight city background", "figure": "Figure 11", "images": {"DPM-Solver++": {"4": "rav4/dpm-solverpp_nfe4.jpg", "6": "rav4/dpm-solverpp_nfe6.jpg", "8": "rav4/dpm-solverpp_nfe8.jpg"}, "UniPC": {"4": "rav4/unipc_nfe4.jpg", "6": "rav4/unipc_nfe6.jpg", "8": "rav4/unipc_nfe8.jpg"}, "A-FloPS": {"4": "rav4/a-flops_nfe4.jpg", "6": "rav4/a-flops_nfe6.jpg", "8": "rav4/a-flops_nfe8.jpg"}, "CAB": {"4": "rav4/cab_nfe4.jpg", "6": "rav4/cab_nfe6.jpg", "8": "rav4/cab_nfe8.jpg"}, "STORK-4": {"4": "rav4/stork-4_nfe4.jpg", "6": "rav4/stork-4_nfe6.jpg", "8": "rav4/stork-4_nfe8.jpg"}, "DPM-Solver-v3": {"4": "rav4/dpm-solver-v3_nfe4.jpg", "6": "rav4/dpm-solver-v3_nfe6.jpg", "8": "rav4/dpm-solver-v3_nfe8.jpg"}, "AREX-C": {"4": "rav4/arex-c_nfe4.jpg", "6": "rav4/arex-c_nfe6.jpg", "8": "rav4/arex-c_nfe8.jpg"}}, "tags": "car suv toyota city"}, {"id": "aurora", "prompt": "comic-style nature scene overlooking a lake with forest, northern-lights colour theme", "figure": "Figure 11", "images": {"DPM-Solver++": {"4": "aurora/dpm-solverpp_nfe4.jpg", "6": "aurora/dpm-solverpp_nfe6.jpg", "8": "aurora/dpm-solverpp_nfe8.jpg"}, "UniPC": {"4": "aurora/unipc_nfe4.jpg", "6": "aurora/unipc_nfe6.jpg", "8": "aurora/unipc_nfe8.jpg"}, "A-FloPS": {"4": "aurora/a-flops_nfe4.jpg", "6": "aurora/a-flops_nfe6.jpg", "8": "aurora/a-flops_nfe8.jpg"}, "CAB": {"4": "aurora/cab_nfe4.jpg", "6": "aurora/cab_nfe6.jpg", "8": "aurora/cab_nfe8.jpg"}, "STORK-4": {"4": "aurora/stork-4_nfe4.jpg", "6": "aurora/stork-4_nfe6.jpg", "8": "aurora/stork-4_nfe8.jpg"}, "DPM-Solver-v3": {"4": "aurora/dpm-solver-v3_nfe4.jpg", "6": "aurora/dpm-solver-v3_nfe6.jpg", "8": "aurora/dpm-solver-v3_nfe8.jpg"}, "AREX-C": {"4": "aurora/arex-c_nfe4.jpg", "6": "aurora/arex-c_nfe6.jpg", "8": "aurora/arex-c_nfe8.jpg"}}, "tags": "aurora northern lights lake forest comic"}, {"id": "nachos", "prompt": "loaded nachos with two layers of chili, melted cheese, salsa and jalapeños, hyper realistic", "figure": "Figure 12", "images": {"DPM-Solver++": {"4": "nachos/dpm-solverpp_nfe4.jpg", "6": "nachos/dpm-solverpp_nfe6.jpg", "8": "nachos/dpm-solverpp_nfe8.jpg"}, "UniPC": {"4": "nachos/unipc_nfe4.jpg", "6": "nachos/unipc_nfe6.jpg", "8": "nachos/unipc_nfe8.jpg"}, "A-FloPS": {"4": "nachos/a-flops_nfe4.jpg", "6": "nachos/a-flops_nfe6.jpg", "8": "nachos/a-flops_nfe8.jpg"}, "CAB": {"4": "nachos/cab_nfe4.jpg", "6": "nachos/cab_nfe6.jpg", "8": "nachos/cab_nfe8.jpg"}, "STORK-4": {"4": "nachos/stork-4_nfe4.jpg", "6": "nachos/stork-4_nfe6.jpg", "8": "nachos/stork-4_nfe8.jpg"}, "DPM-Solver-v3": {"4": "nachos/dpm-solver-v3_nfe4.jpg", "6": "nachos/dpm-solver-v3_nfe6.jpg", "8": "nachos/dpm-solver-v3_nfe8.jpg"}, "AREX-C": {"4": "nachos/arex-c_nfe4.jpg", "6": "nachos/arex-c_nfe6.jpg", "8": "nachos/arex-c_nfe8.jpg"}}, "tags": "food nachos"}, {"id": "jungle-lab", "prompt": "a laboratory located in the jungle", "figure": "Figure 12", "images": {"DPM-Solver++": {"4": "jungle-lab/dpm-solverpp_nfe4.jpg", "6": "jungle-lab/dpm-solverpp_nfe6.jpg", "8": "jungle-lab/dpm-solverpp_nfe8.jpg"}, "UniPC": {"4": "jungle-lab/unipc_nfe4.jpg", "6": "jungle-lab/unipc_nfe6.jpg", "8": "jungle-lab/unipc_nfe8.jpg"}, "A-FloPS": {"4": "jungle-lab/a-flops_nfe4.jpg", "6": "jungle-lab/a-flops_nfe6.jpg", "8": "jungle-lab/a-flops_nfe8.jpg"}, "CAB": {"4": "jungle-lab/cab_nfe4.jpg", "6": "jungle-lab/cab_nfe6.jpg", "8": "jungle-lab/cab_nfe8.jpg"}, "STORK-4": {"4": "jungle-lab/stork-4_nfe4.jpg", "6": "jungle-lab/stork-4_nfe6.jpg", "8": "jungle-lab/stork-4_nfe8.jpg"}, "DPM-Solver-v3": {"4": "jungle-lab/dpm-solver-v3_nfe4.jpg", "6": "jungle-lab/dpm-solver-v3_nfe6.jpg", "8": "jungle-lab/dpm-solver-v3_nfe8.jpg"}, "AREX-C": {"4": "jungle-lab/arex-c_nfe4.jpg", "6": "jungle-lab/arex-c_nfe6.jpg", "8": "jungle-lab/arex-c_nfe8.jpg"}}, "tags": "laboratory jungle"}]}</script>
+    <script>
+    (function () {
+      var root = document.getElementById('gal'); if (!root) return;
+      var base = 'gallery/';
+      var M = JSON.parse(document.getElementById('gal-data').textContent);
+      var st = { pid: null, nfe: null, view: 'samplers', sampler: 'AREX-C', q: '' };
+      var $ = function (id) { return document.getElementById(id); };
+      function esc(s) { return String(s).replace(/[&<>"]/g, function (c) { return { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]; }); }
+      function prompt(id) { for (var i = 0; i < M.prompts.length; i++) if (M.prompts[i].id === id) return M.prompts[i]; return null; }
+      function order(p) {                        // AREX-C first, then the manifest's order
+        var ks = M.samplers.filter(function (s) { return p.images[s]; });
+        return ks.filter(function (s) { return /^AREX/.test(s); }).concat(ks.filter(function (s) { return !/^AREX/.test(s); }));
+      }
+      function thumb(p) { var a = p.images['AREX-C'] || p.images[order(p)[0]]; var k = Object.keys(a); return base + a[k[k.length - 1]]; }
+      function tile(src, label, arex) {
+        return '<figure class="gal-tile' + (arex ? ' is-arex' : '') + '"><img loading="lazy" src="' + esc(base + src) +
+               '" alt="' + esc(label) + '" width="256" height="256"><figcaption>' + esc(label) + '</figcaption></figure>';
+      }
+      function renderPrompts() {
+        var q = st.q.trim().toLowerCase(), html = '', n = 0;
+        M.prompts.forEach(function (p) {
+          if (q && (p.prompt + ' ' + p.id + ' ' + (p.tags || '')).toLowerCase().indexOf(q) < 0) return; n++;
+          html += '<button type="button" class="gal-prompt" data-pid="' + esc(p.id) + '" aria-pressed="' + (p.id === st.pid) +
+                  '" title="' + esc(p.prompt) + '"><img src="' + esc(thumb(p)) + '" alt="" loading="lazy"><span>' + esc(p.prompt) + '</span></button>';
+        });
+        $('gal-prompts').innerHTML = n ? html : '<p class="gal-empty">No pre-computed prompt matches “' + esc(st.q) +
+          '”. The gallery holds a fixed set of prompts; <code>gallery/make_gallery.py</code> renders any prompt you add on a GPU.</p>';
+      }
+      function renderControls() {
+        var p = prompt(st.pid), html = '';
+        M.nfes.forEach(function (n) {
+          html += '<button type="button" data-nfe="' + n + '" aria-pressed="' + (n === st.nfe) + '"' + (st.view === 'nfe' ? ' disabled' : '') + '>' + n + '</button>';
+        });
+        $('gal-nfe').innerHTML = html;
+        Array.prototype.forEach.call($('gal-view').querySelectorAll('button'), function (b) { b.setAttribute('aria-pressed', b.getAttribute('data-view') === st.view); });
+        var sel = $('gal-sampler'); sel.hidden = st.view !== 'nfe';
+        sel.innerHTML = order(p).map(function (s) { return '<option' + (s === st.sampler ? ' selected' : '') + '>' + esc(s) + '</option>'; }).join('');
+      }
+      function renderGrid() {
+        var p = prompt(st.pid); if (!p) return;
+        $('gal-current').textContent = '“' + p.prompt + '”';
+        var html = '';
+        if (st.view === 'samplers') {
+          order(p).forEach(function (s) { var f = p.images[s][String(st.nfe)]; if (f) html += tile(f, s + ' · NFE ' + st.nfe, /^AREX/.test(s)); });
+        } else {
+          var s = p.images[st.sampler] ? st.sampler : order(p)[0];
+          M.nfes.forEach(function (n) { var f = p.images[s][String(n)]; if (f) html += tile(f, s + ' · NFE ' + n, /^AREX/.test(s)); });
+        }
+        $('gal-grid').innerHTML = html;
+        $('gal-note').textContent = M.source + (p.figure ? ' (' + p.figure + ').' : '.');
+      }
+      function render() { renderPrompts(); renderControls(); renderGrid(); }
+      function init(man) {
+        M = man; st.pid = M.prompts[0].id; st.nfe = M.nfes[0];
+        $('gal-search').addEventListener('input', function (e) { st.q = e.target.value; renderPrompts(); });
+        $('gal-prompts').addEventListener('click', function (e) {
+          var b = e.target.closest('[data-pid]'); if (!b) return; st.pid = b.getAttribute('data-pid'); render();
+        });
+        $('gal-nfe').addEventListener('click', function (e) { var b = e.target.closest('[data-nfe]'); if (!b) return; st.nfe = +b.getAttribute('data-nfe'); render(); });
+        $('gal-view').addEventListener('click', function (e) { var b = e.target.closest('[data-view]'); if (!b) return; st.view = b.getAttribute('data-view'); render(); });
+        $('gal-sampler').addEventListener('change', function (e) { st.sampler = e.target.value; renderGrid(); });
+        render();
+      }
+      // A regenerated gallery (gallery/manifest.json from make_gallery.py) replaces the embedded copy.
+      var started = false;
+      function start(man) { if (!started) { started = true; init(man); } }
+      try {
+        fetch(base + 'manifest.json', { cache: 'no-cache' }).then(function (r) { return r.ok ? r.json() : null; })
+          .then(function (j) { start(j && j.prompts && j.prompts.length ? j : M); }, function () { start(M); });
+        setTimeout(function () { start(M); }, 6000);
+      } catch (err) { start(M); }
+    })();
+    </script>
+    <p>
+      The samplers differ most at four steps. There, A-FloPS and CAB lose contrast and detail, STORK-4
+      <a class="cite-ref" href="#ref-8">[8]</a> breaks down on several prompts, and DPM-Solver++ and UniPC often get the
+      composition before the texture. DPM-Solver-v3 and AREX-C are already close to their own eight-step images.
+    </p>
+
+    <!-- 11 -->
+    <h2 id="drivers"><span class="num">11.</span>What drives the gains</h2>
+    <p>
+      AREX has three ingredients: the exact affine transport, the residual profile, and, for AREX-C, the conditional centre.
+      The ablations of the paper separate them <a class="cite-ref" href="#ref-1">[1]</a>. The SANA ablations use all 30,000
+      MJHQ-30K prompts, so their numbers differ slightly from the 29,000-prompt table above.
+    </p>
+    <div class="table-wrap">
+      <table>
+        <thead><tr><th>Covariance in the affine part</th><th>CIFAR-10 (NFE 2 / 4 / 8)</th><th>SiT-XL/2 (2 / 4 / 8)</th><th>SANA-0.6B (4 / 8)</th></tr></thead>
+        <tbody>
+          <tr><td>full $\Sigma_1$ (or $\bar S$)</td><td><strong>39.2</strong> / <strong>12.2</strong> / <strong>5.4</strong></td><td>84.2 / <strong>8.2</strong> / <strong>3.0</strong></td><td>8.15 / <strong>6.33</strong></td></tr>
+          <tr><td>its diagonal</td><td>67.0 / 16.2 / 6.9</td><td>89.7 / 11.2 / 3.8</td><td>8.56 / 6.51</td></tr>
+          <tr><td>isotropic, $(\operatorname{tr}\Sigma/d)\,I$</td><td>76.0 / 24.4 / 7.4</td><td><strong>68.2</strong> / 8.6 / 3.7</td><td><strong>8.13</strong> / 6.55</td></tr>
+        </tbody>
+      </table>
+    </div>
+    <ul>
+      <li><strong>Anisotropy</strong> is the dominant ingredient in pixel space: on CIFAR-10 an isotropic covariance doubles the
+        FID at two and four steps. On the latent backbones it matters less. On SiT-XL/2 the full covariance is best at four and
+        eight steps but the isotropic one is better at two, and on SANA the two coincide at four steps.</li>
+      <li><strong>The residual profile</strong> matters most at the lowest budgets: removing it raises CIFAR-10's FID at four
+        steps from 12.2 to 23.7, SiT-XL/2's from 8.2 to 19.9 and SANA's from 8.2 to 13.6. Applied to the full field instead of
+        the residual, it does not reproduce AREX's low-NFE gain on CIFAR-10 or SiT-XL/2.</li>
+      <li><strong>The conditional centre</strong> is what makes AREX-C work on SiT-XL/2 (FID 12.5 to 8.2 at four steps). On SANA
+        the within-prompt covariance does more (9.5 to 7.8), and the per-sample centre helps only from eight steps.</li>
+      <li><strong>Order alone is not enough:</strong> classical AB2, AB3, Heun and RK4 applied to the full field are all behind
+        AREX at eight steps or fewer, and at two and four steps Heun and RK4 are worse than plain Euler.</li>
+    </ul>
+    <div class="warning">
+      <p><strong>Know the limits:</strong></p>
+      <ul>
+        <li><strong>The gain is a low-NFE gain.</strong> From 16 steps on the differences between the best samplers are small: AREX is still ahead on CIFAR-10 at 16 steps, but at 32 steps DPM-Solver-v3 and STORK-4 are slightly ahead, and on ImageNet-256 DPM-Solver-v3 and CAB lead at 16 and 32.</li>
+        <li><strong>Guidance scale.</strong> As $w$ grows, AREX-C's advantage shrinks; at some scales it loses to the best baseline (SiT-XL/2 at $w=2$ and $4$, and SANA at $w=3$ for eight steps and $w=6$ for four steps). For SiT-XL/2 at $w\ge2$ several samplers reach FIDs below that of the converged ODE, so FID there no longer measures integration accuracy.</li>
+        <li><strong>Dense covariance.</strong> The eigendecomposition is cheap at the paper's sizes (0.1–0.7 s for $d\le8192$) but impractical beyond $d\approx10^5$. Larger latents need a structured covariance, such as one shared feature covariance per token, as in the FLUX.1-dev demonstration of the paper.</li>
+        <li><strong>Calibration data.</strong> The covariance estimate needs at least about $2d$ degrees of freedom, $|C_{\rm cal}|(K-1)\gtrsim2d$; below $d$ it is singular and sampling fails along the null directions. The profile and $\alpha$ are much less demanding.</li>
+        <li><strong>Offline cost.</strong> The profile costs $5\times10^4$ to $10^5$ network evaluations, and self-sampled moments on the guided models about $10^6$ to $2.5\times10^6$ (62 and 87 minutes on one GH200). Training-set moments cost no network evaluations where labelled data exist.</li>
+      </ul>
+    </div>
+
+    <!-- 12 -->
+    <h2 id="reproduce"><span class="num">12.</span>Reproduce Figure 2</h2>
+    <p>
+      The <a href="https://colab.research.google.com/github/shoelim/shoelim.github.io/blob/main/arexblog/AREX_Figure2_minimal.ipynb">companion notebook</a>
+      (<a href="AREX_Figure2_minimal.ipynb" download>download</a>) reproduces Figure 2 in one file. It trains a small
+      velocity network on two moons, implements every sampler of the figure in a few lines each (SharpEuler comes from
+      its <a href="https://github.com/aditiii12/SharpEuler">official implementation</a>), selects each sampler's
+      options on a separate noise seed, and draws the grid and the NFE sweep. The full run takes about four minutes on a
+      2-core CPU; set <code>QUICK = True</code> for a faster smoke run with a shorter training.
+    </p>
+    <p>The whole sampler is a few lines once the weights are tabulated:</p>
+<pre><code>def arex(v, x0, N, aff, scheme="ab2", rho=0.2):
+    ts = grid(N); us = [ts[i] + rho * (ts[i+1] - ts[i]) for i in range(N)]
+    W0 = [weight(aff, ts[i], ts[i+1], None) for i in range(N)]                       # int F(t,tau) dtau
+    W1 = [weight(aff, ts[i], ts[i+1], lambda u, c=us[i]: u - c) for i in range(N)]   # int F(t,tau)(tau-u_n) dtau
+    ze, hist = aff.to_basis(x0, ts[0]), []                                           # z = Q^T (x - t m1)
+    for i in range(N):
+        s, t, u = ts[i], ts[i+1], us[i]
+        zu = aff.F(u, s) * ze                                    # exact affine transport to the node
+        xu = aff.from_basis(zu, u)
+        r = (v(u, xu) - aff.vG(u, xu)) @ aff.Q                   # the one network evaluation
+        step = aff.F(t, s) * ze + W0[i] * r                      # exact transport + one-node residual
+        if scheme == "ab2" and hist:                             # + Adams-Bashforth correction
+            u1, r1 = hist[-1]; step = step + W1[i] * (r - r1) / (u - u1)
+        ze = step; hist = [(u, r)]
+    return aff.from_basis(ze, ts[N])</code></pre>
+    <p>
+      For the image benchmarks, the <a href="https://github.com/glasgow233/AREX">reference implementation</a> contains the
+      sampler and the scripts for CIFAR-10, ImageNet-256 and MJHQ-30K. The gallery above can be regenerated, with more
+      prompts and every NFE from 4 to 10 at full resolution, by <code>gallery/make_gallery.py</code> on one GPU.
+    </p>
+
+    <!-- 13 -->
+    <h2 id="notes"><span class="num">13.</span>Practical notes</h2>
+    <ul>
+      <li>Use the moments of the distribution the network was trained toward: with flip augmentation, those of the data set together with its flipped copies.</li>
+      <li>For guided models, estimate the moments from self-samples of the guided model if you can afford it; training-set moments are a competitive, free alternative where labelled data exist.</li>
+      <li>Fit $\alpha$ once per model and guidance scale. It varies a lot between backbones (0.955 on SiT-XL/2 at $w=1.5$, 0.26 on SANA at $w=4.5$) and decreases as $w$ grows; FID is insensitive to it on SANA and mildly sensitive on SiT-XL/2 at four steps.</li>
+      <li>Select the node $\rho$ per NFE on held-out samples. For AB2 and AB3 the paper searches $\{0.05, 0.1, 0.2, 0.35\}$.</li>
+      <li>Try both AB2 and AB3. AB3 helps when the residual is smooth in time (SiT-XL/2); AB2 is safer when it is not (strong guidance, SANA).</li>
+      <li>In very low dimension the residual is dominated by a direction shared by all samples, and the profile can hurt (in two dimensions it is neutral to harmful); compare it with the flat kernel.</li>
+      <li>Compare across NFE: AREX's advantage is largest at 2–8 steps and small from 16 steps on.</li>
+    </ul>
+
+    <h2 id="forward">Looking forward</h2>
+    <p>
+      AREX treats few-step sampling as a question of what to integrate rather than how. The mean and covariance of the
+      data fix an anisotropic affine flow that a solver need not approximate, and what is left for the network evaluations
+      is a residual that measures how far the data are from Gaussian. Two directions follow naturally: richer solvable
+      backbones (structured or low-rank covariances for large latents, or other couplings where the affine operators still
+      commute), and solvers that choose the multistep order and the node position per step from the residual profile.
+    </p>
+    <p class="blog-meta">
+      The video's two-moons scenes, Figure 2 and the affine-flow figure were made for this post with the companion notebook,
+      run on a CPU. The gallery and the video's text-to-image scene use SANA-0.6B samples from the paper's figures. All
+      CIFAR-10, ImageNet-256 and MJHQ-30K numbers are quoted from the paper.
+    </p>
+
+    <!-- Citation -->
+    <h2 id="citation">Citation</h2>
+    <p>If you find this useful, please cite the paper:</p>
+<pre><code>@article{lin2026arex,
+  title   = {AREX: Affine-Residual Exponential Integrator for
+             Few-Step Sampling in Flow Matching},
+  author  = {Lin, Shizheng and Lim, Soon Hoe and Erichson, N Benjamin},
+  journal = {arXiv preprint arXiv:2610.03483},
+  year    = {2026}
+}</code></pre>
+
+    <h2 id="references">References</h2>
+    <ol class="refs">
+      <li id="ref-1">S. Lin, S. H. Lim, N. B. Erichson. <em>AREX: Affine–Residual Exponential Integrator for Few-Step Sampling in Flow Matching.</em>
+        <a href="https://arxiv.org/abs/2610.03483">arXiv:2610.03483</a>, 2026. Code: <a href="https://github.com/glasgow233/AREX">github.com/glasgow233/AREX</a>.</li>
+      <li id="ref-2">Y. Lipman, R. T. Q. Chen, H. Ben-Hamu, M. Nickel, M. Le. <em>Flow Matching for Generative Modeling.</em>
+        <a href="https://arxiv.org/abs/2210.02747">arXiv:2210.02747</a>, ICLR 2023.</li>
+      <li id="ref-3">M. Hochbruck, A. Ostermann. <em>Exponential Integrators.</em> Acta Numerica 19:209–286, 2010.</li>
+      <li id="ref-4">C. Lu, Y. Zhou, F. Bao, J. Chen, C. Li, J. Zhu. <em>DPM-Solver++: Fast Solver for Guided Sampling of Diffusion Probabilistic Models.</em>
+        <a href="https://arxiv.org/abs/2211.01095">arXiv:2211.01095</a>; Machine Intelligence Research, 2025.</li>
+      <li id="ref-5">W. Zhao, L. Bai, Y. Rao, J. Zhou, J. Lu. <em>UniPC: A Unified Predictor-Corrector Framework for Fast Sampling of Diffusion Models.</em>
+        <a href="https://arxiv.org/abs/2302.04867">arXiv:2302.04867</a>, NeurIPS 2023.</li>
+      <li id="ref-6">K. Zheng, C. Lu, J. Chen, J. Zhu. <em>DPM-Solver-v3: Improved Diffusion ODE Solver with Empirical Model Statistics.</em>
+        <a href="https://arxiv.org/abs/2310.13268">arXiv:2310.13268</a>, NeurIPS 2023.</li>
+      <li id="ref-7">B. Wang, J. J. Vastola. <em>The Unreasonable Effectiveness of Gaussian Score Approximation for Diffusion Models and its Applications.</em>
+        <a href="https://arxiv.org/abs/2412.09726">arXiv:2412.09726</a>, 2024.</li>
+      <li id="ref-8">Z. Tan, W. Wang, A. Bertozzi, E. Ryu. <em>STORK: Faster Diffusion and Flow Matching Sampling by Resolving both Stiffness and Structure-Dependence.</em> ICLR 2026.</li>
+      <li id="ref-9">A. Gupta, S. H. Lim, A. Yu, N. B. Erichson. <em>Sharpen Your Flow: Sharpness-Aware Sampling for Flow Matching.</em>
+        <a href="https://arxiv.org/abs/2605.11547">arXiv:2605.11547</a>, 2026.</li>
+      <li id="ref-10">A. Tong, K. Fatras, N. Malkin, G. Huguet, Y. Zhang, J. Rector-Brooks, G. Wolf, Y. Bengio. <em>Improving and Generalizing Flow-Based Generative Models with Minibatch Optimal Transport.</em>
+        <a href="https://arxiv.org/abs/2302.00482">arXiv:2302.00482</a>, 2023.</li>
+      <li id="ref-11">N. Ma, M. Goldstein, M. S. Albergo, N. M. Boffi, E. Vanden-Eijnden, S. Xie. <em>SiT: Exploring Flow and Diffusion-based Generative Models with Scalable Interpolant Transformers.</em>
+        <a href="https://arxiv.org/abs/2401.08740">arXiv:2401.08740</a>, ECCV 2024.</li>
+      <li id="ref-12">E. Xie, J. Chen, J. Chen, H. Cai, H. Tang, Y. Lin, Z. Zhang, M. Li, L. Zhu, Y. Lu, et al. <em>SANA: Efficient High-Resolution Image Synthesis with Linear Diffusion Transformers.</em>
+        <a href="https://arxiv.org/abs/2410.10629">arXiv:2410.10629</a>, 2024.</li>
+    </ol>
+
+  </main>
+</div>
+
+<footer class="site-footer">&copy; 2026 Soon Hoe Lim. &nbsp;·&nbsp; <a href="/">Home</a> &nbsp;·&nbsp; <a href="/projects/">Projects</a></footer>
+
+</body>
+</html>
+{% endraw %}

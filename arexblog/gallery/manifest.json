@@ -1,0 +1,343 @@
+{
+ "source": "SANA-0.6B 512px, MJHQ-30K prompts, CFG w = 4.5, the configurations of Table 3 of the paper; 256-px tiles cropped from the paper's figures",
+ "nfes": [
+  4,
+  6,
+  8
+ ],
+ "samplers": [
+  "DPM-Solver++",
+  "UniPC",
+  "A-FloPS",
+  "CAB",
+  "STORK-4",
+  "DPM-Solver-v3",
+  "AREX-C"
+ ],
+ "prompts": [
+  {
+   "id": "guilin",
+   "prompt": "The landscape of Guilin in China …",
+   "figure": "Figure 3",
+   "images": {
+    "DPM-Solver++": {
+     "4": "guilin/dpm-solverpp_nfe4.jpg",
+     "6": "guilin/dpm-solverpp_nfe6.jpg",
+     "8": "guilin/dpm-solverpp_nfe8.jpg"
+    },
+    "UniPC": {
+     "4": "guilin/unipc_nfe4.jpg",
+     "6": "guilin/unipc_nfe6.jpg",
+     "8": "guilin/unipc_nfe8.jpg"
+    },
+    "CAB": {
+     "4": "guilin/cab_nfe4.jpg",
+     "6": "guilin/cab_nfe6.jpg",
+     "8": "guilin/cab_nfe8.jpg"
+    },
+    "DPM-Solver-v3": {
+     "4": "guilin/dpm-solver-v3_nfe4.jpg",
+     "6": "guilin/dpm-solver-v3_nfe6.jpg",
+     "8": "guilin/dpm-solver-v3_nfe8.jpg"
+    },
+    "AREX-C": {
+     "4": "guilin/arex-c_nfe4.jpg",
+     "6": "guilin/arex-c_nfe6.jpg",
+     "8": "guilin/arex-c_nfe8.jpg"
+    }
+   },
+   "tags": "landscape mountains river china"
+  },
+  {
+   "id": "steampunk",
+   "prompt": "Steampunk aesthetic, computer that uses a steam engine …",
+   "figure": "Figure 3",
+   "images": {
+    "DPM-Solver++": {
+     "4": "steampunk/dpm-solverpp_nfe4.jpg",
+     "6": "steampunk/dpm-solverpp_nfe6.jpg",
+     "8": "steampunk/dpm-solverpp_nfe8.jpg"
+    },
+    "UniPC": {
+     "4": "steampunk/unipc_nfe4.jpg",
+     "6": "steampunk/unipc_nfe6.jpg",
+     "8": "steampunk/unipc_nfe8.jpg"
+    },
+    "CAB": {
+     "4": "steampunk/cab_nfe4.jpg",
+     "6": "steampunk/cab_nfe6.jpg",
+     "8": "steampunk/cab_nfe8.jpg"
+    },
+    "DPM-Solver-v3": {
+     "4": "steampunk/dpm-solver-v3_nfe4.jpg",
+     "6": "steampunk/dpm-solver-v3_nfe6.jpg",
+     "8": "steampunk/dpm-solver-v3_nfe8.jpg"
+    },
+    "AREX-C": {
+     "4": "steampunk/arex-c_nfe4.jpg",
+     "6": "steampunk/arex-c_nfe6.jpg",
+     "8": "steampunk/arex-c_nfe8.jpg"
+    }
+   },
+   "tags": "computer machine steam"
+  },
+  {
+   "id": "rain",
+   "prompt": "raining night, backlight, in a Chinese street, people walking with umbrellas",
+   "figure": "Figure 10",
+   "images": {
+    "DPM-Solver++": {
+     "4": "rain/dpm-solverpp_nfe4.jpg",
+     "6": "rain/dpm-solverpp_nfe6.jpg",
+     "8": "rain/dpm-solverpp_nfe8.jpg"
+    },
+    "UniPC": {
+     "4": "rain/unipc_nfe4.jpg",
+     "6": "rain/unipc_nfe6.jpg",
+     "8": "rain/unipc_nfe8.jpg"
+    },
+    "A-FloPS": {
+     "4": "rain/a-flops_nfe4.jpg",
+     "6": "rain/a-flops_nfe6.jpg",
+     "8": "rain/a-flops_nfe8.jpg"
+    },
+    "CAB": {
+     "4": "rain/cab_nfe4.jpg",
+     "6": "rain/cab_nfe6.jpg",
+     "8": "rain/cab_nfe8.jpg"
+    },
+    "STORK-4": {
+     "4": "rain/stork-4_nfe4.jpg",
+     "6": "rain/stork-4_nfe6.jpg",
+     "8": "rain/stork-4_nfe8.jpg"
+    },
+    "DPM-Solver-v3": {
+     "4": "rain/dpm-solver-v3_nfe4.jpg",
+     "6": "rain/dpm-solver-v3_nfe6.jpg",
+     "8": "rain/dpm-solver-v3_nfe8.jpg"
+    },
+    "AREX-C": {
+     "4": "rain/arex-c_nfe4.jpg",
+     "6": "rain/arex-c_nfe6.jpg",
+     "8": "rain/arex-c_nfe8.jpg"
+    }
+   },
+   "tags": "rain umbrellas street night city"
+  },
+  {
+   "id": "mushroom",
+   "prompt": "botanical drawing, Psilocybe cubensis, realistic",
+   "figure": "Figure 10",
+   "images": {
+    "DPM-Solver++": {
+     "4": "mushroom/dpm-solverpp_nfe4.jpg",
+     "6": "mushroom/dpm-solverpp_nfe6.jpg",
+     "8": "mushroom/dpm-solverpp_nfe8.jpg"
+    },
+    "UniPC": {
+     "4": "mushroom/unipc_nfe4.jpg",
+     "6": "mushroom/unipc_nfe6.jpg",
+     "8": "mushroom/unipc_nfe8.jpg"
+    },
+    "A-FloPS": {
+     "4": "mushroom/a-flops_nfe4.jpg",
+     "6": "mushroom/a-flops_nfe6.jpg",
+     "8": "mushroom/a-flops_nfe8.jpg"
+    },
+    "CAB": {
+     "4": "mushroom/cab_nfe4.jpg",
+     "6": "mushroom/cab_nfe6.jpg",
+     "8": "mushroom/cab_nfe8.jpg"
+    },
+    "STORK-4": {
+     "4": "mushroom/stork-4_nfe4.jpg",
+     "6": "mushroom/stork-4_nfe6.jpg",
+     "8": "mushroom/stork-4_nfe8.jpg"
+    },
+    "DPM-Solver-v3": {
+     "4": "mushroom/dpm-solver-v3_nfe4.jpg",
+     "6": "mushroom/dpm-solver-v3_nfe6.jpg",
+     "8": "mushroom/dpm-solver-v3_nfe8.jpg"
+    },
+    "AREX-C": {
+     "4": "mushroom/arex-c_nfe4.jpg",
+     "6": "mushroom/arex-c_nfe6.jpg",
+     "8": "mushroom/arex-c_nfe8.jpg"
+    }
+   },
+   "tags": "mushrooms fungi botanical drawing"
+  },
+  {
+   "id": "rav4",
+   "prompt": "ultra realistic photo of a dark-blue Toyota RAV4 Hybrid passing by, daylight city background",
+   "figure": "Figure 11",
+   "images": {
+    "DPM-Solver++": {
+     "4": "rav4/dpm-solverpp_nfe4.jpg",
+     "6": "rav4/dpm-solverpp_nfe6.jpg",
+     "8": "rav4/dpm-solverpp_nfe8.jpg"
+    },
+    "UniPC": {
+     "4": "rav4/unipc_nfe4.jpg",
+     "6": "rav4/unipc_nfe6.jpg",
+     "8": "rav4/unipc_nfe8.jpg"
+    },
+    "A-FloPS": {
+     "4": "rav4/a-flops_nfe4.jpg",
+     "6": "rav4/a-flops_nfe6.jpg",
+     "8": "rav4/a-flops_nfe8.jpg"
+    },
+    "CAB": {
+     "4": "rav4/cab_nfe4.jpg",
+     "6": "rav4/cab_nfe6.jpg",
+     "8": "rav4/cab_nfe8.jpg"
+    },
+    "STORK-4": {
+     "4": "rav4/stork-4_nfe4.jpg",
+     "6": "rav4/stork-4_nfe6.jpg",
+     "8": "rav4/stork-4_nfe8.jpg"
+    },
+    "DPM-Solver-v3": {
+     "4": "rav4/dpm-solver-v3_nfe4.jpg",
+     "6": "rav4/dpm-solver-v3_nfe6.jpg",
+     "8": "rav4/dpm-solver-v3_nfe8.jpg"
+    },
+    "AREX-C": {
+     "4": "rav4/arex-c_nfe4.jpg",
+     "6": "rav4/arex-c_nfe6.jpg",
+     "8": "rav4/arex-c_nfe8.jpg"
+    }
+   },
+   "tags": "car suv toyota city"
+  },
+  {
+   "id": "aurora",
+   "prompt": "comic-style nature scene overlooking a lake with forest, northern-lights colour theme",
+   "figure": "Figure 11",
+   "images": {
+    "DPM-Solver++": {
+     "4": "aurora/dpm-solverpp_nfe4.jpg",
+     "6": "aurora/dpm-solverpp_nfe6.jpg",
+     "8": "aurora/dpm-solverpp_nfe8.jpg"
+    },
+    "UniPC": {
+     "4": "aurora/unipc_nfe4.jpg",
+     "6": "aurora/unipc_nfe6.jpg",
+     "8": "aurora/unipc_nfe8.jpg"
+    },
+    "A-FloPS": {
+     "4": "aurora/a-flops_nfe4.jpg",
+     "6": "aurora/a-flops_nfe6.jpg",
+     "8": "aurora/a-flops_nfe8.jpg"
+    },
+    "CAB": {
+     "4": "aurora/cab_nfe4.jpg",
+     "6": "aurora/cab_nfe6.jpg",
+     "8": "aurora/cab_nfe8.jpg"
+    },
+    "STORK-4": {
+     "4": "aurora/stork-4_nfe4.jpg",
+     "6": "aurora/stork-4_nfe6.jpg",
+     "8": "aurora/stork-4_nfe8.jpg"
+    },
+    "DPM-Solver-v3": {
+     "4": "aurora/dpm-solver-v3_nfe4.jpg",
+     "6": "aurora/dpm-solver-v3_nfe6.jpg",
+     "8": "aurora/dpm-solver-v3_nfe8.jpg"
+    },
+    "AREX-C": {
+     "4": "aurora/arex-c_nfe4.jpg",
+     "6": "aurora/arex-c_nfe6.jpg",
+     "8": "aurora/arex-c_nfe8.jpg"
+    }
+   },
+   "tags": "aurora northern lights lake forest comic"
+  },
+  {
+   "id": "nachos",
+   "prompt": "loaded nachos with two layers of chili, melted cheese, salsa and jalapeños, hyper realistic",
+   "figure": "Figure 12",
+   "images": {
+    "DPM-Solver++": {
+     "4": "nachos/dpm-solverpp_nfe4.jpg",
+     "6": "nachos/dpm-solverpp_nfe6.jpg",
+     "8": "nachos/dpm-solverpp_nfe8.jpg"
+    },
+    "UniPC": {
+     "4": "nachos/unipc_nfe4.jpg",
+     "6": "nachos/unipc_nfe6.jpg",
+     "8": "nachos/unipc_nfe8.jpg"
+    },
+    "A-FloPS": {
+     "4": "nachos/a-flops_nfe4.jpg",
+     "6": "nachos/a-flops_nfe6.jpg",
+     "8": "nachos/a-flops_nfe8.jpg"
+    },
+    "CAB": {
+     "4": "nachos/cab_nfe4.jpg",
+     "6": "nachos/cab_nfe6.jpg",
+     "8": "nachos/cab_nfe8.jpg"
+    },
+    "STORK-4": {
+     "4": "nachos/stork-4_nfe4.jpg",
+     "6": "nachos/stork-4_nfe6.jpg",
+     "8": "nachos/stork-4_nfe8.jpg"
+    },
+    "DPM-Solver-v3": {
+     "4": "nachos/dpm-solver-v3_nfe4.jpg",
+     "6": "nachos/dpm-solver-v3_nfe6.jpg",
+     "8": "nachos/dpm-solver-v3_nfe8.jpg"
+    },
+    "AREX-C": {
+     "4": "nachos/arex-c_nfe4.jpg",
+     "6": "nachos/arex-c_nfe6.jpg",
+     "8": "nachos/arex-c_nfe8.jpg"
+    }
+   },
+   "tags": "food nachos"
+  },
+  {
+   "id": "jungle-lab",
+   "prompt": "a laboratory located in the jungle",
+   "figure": "Figure 12",
+   "images": {
+    "DPM-Solver++": {
+     "4": "jungle-lab/dpm-solverpp_nfe4.jpg",
+     "6": "jungle-lab/dpm-solverpp_nfe6.jpg",
+     "8": "jungle-lab/dpm-solverpp_nfe8.jpg"
+    },
+    "UniPC": {
+     "4": "jungle-lab/unipc_nfe4.jpg",
+     "6": "jungle-lab/unipc_nfe6.jpg",
+     "8": "jungle-lab/unipc_nfe8.jpg"
+    },
+    "A-FloPS": {
+     "4": "jungle-lab/a-flops_nfe4.jpg",
+     "6": "jungle-lab/a-flops_nfe6.jpg",
+     "8": "jungle-lab/a-flops_nfe8.jpg"
+    },
+    "CAB": {
+     "4": "jungle-lab/cab_nfe4.jpg",
+     "6": "jungle-lab/cab_nfe6.jpg",
+     "8": "jungle-lab/cab_nfe8.jpg"
+    },
+    "STORK-4": {
+     "4": "jungle-lab/stork-4_nfe4.jpg",
+     "6": "jungle-lab/stork-4_nfe6.jpg",
+     "8": "jungle-lab/stork-4_nfe8.jpg"
+    },
+    "DPM-Solver-v3": {
+     "4": "jungle-lab/dpm-solver-v3_nfe4.jpg",
+     "6": "jungle-lab/dpm-solver-v3_nfe6.jpg",
+     "8": "jungle-lab/dpm-solver-v3_nfe8.jpg"
+    },
+    "AREX-C": {
+     "4": "jungle-lab/arex-c_nfe4.jpg",
+     "6": "jungle-lab/arex-c_nfe6.jpg",
+     "8": "jungle-lab/arex-c_nfe8.jpg"
+    }
+   },
+   "tags": "laboratory jungle"
+  }
+ ]
+}
