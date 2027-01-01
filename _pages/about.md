@@ -9,8 +9,7 @@ redirect_from:
 ---
 
 - I am an applied mathematician working at the interface of machine learning, applied probability, and applied dynamical systems.  <br> 
-- I am currently an Assistant Professor at the [University of Macau](https://www.um.edu.mo/). I am also an affiliated Assistant Professor at <a href="https://www.kth.se/en">KTH Royal Institute of Technology</a>, where I am part of the <a href="https://www.kth.se/profile/shlim?l=en">Division of Probability, Mathematical Physics and Statistics</a>, and <a href="https://nordita.org/">Nordita</a>, as well as a faculty affiliate with <a href="https://www.digitalfutures.kth.se/profile/soon-hoe-lim/">Digital Futures</a>.  
-<br>
+- I am currently an Assistant Professor at the [University of Macau](https://www.um.edu.mo/). I am also an affiliated Assistant Professor at <a href="https://www.kth.se/en">KTH Royal Institute of Technology</a>, where I am part of the <a href="https://www.kth.se/profile/shlim?l=en">Division of Probability, Mathematical Physics and Statistics</a>, and <a href="https://nordita.org/">Nordita</a>, as well as a faculty affiliate with <a href="https://www.digitalfutures.kth.se/profile/soon-hoe-lim/">Digital Futures</a>.  <br>
 - Previously, I was a Visiting Scholar at [ICSI/UC Berkeley](https://www.berkeley.edu/), a Wallenberg Fellow within <a href="https://winq.se/">WINQ</a>, and a Nordita Fellow. I completed my PhD in Applied Mathematics at the <a href="https://www.arizona.edu/">University of Arizona</a> in May 2018, under supervision of <a href="https://www.math.arizona.edu/people/wehr">Jan Wehr</a>. Prior to that, I studied mathematics and physics at the <a href="https://umich.edu/">University of Michigan</a>, initially delving into [actuarial mathematics](https://www.soa.org/).  <br>
 
 
